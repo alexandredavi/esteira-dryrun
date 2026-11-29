@@ -2,7 +2,7 @@
 issue: 15
 epic: 6
 slug: progresso-do-dia
-status: design
+status: spec
 ---
 
 # #15 — Ver o progresso do dia
@@ -112,6 +112,58 @@ Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carr
 
 ## Técnica
 
-<!-- Preenchido por /esteira:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
+### Visão geral
+O progresso do dia ("X de Y feitas") passa a aparecer na lista real de Hoje. Não há dado novo: `feita_em` (#14) já diz o que está feito, e a lista que a tela mostra (já com as marcações, anotações e remoções otimistas) é a fonte da conta. Entra uma regra pura, `contarProgresso`, que a tela usa; `ProgressoDoDia` deixa de depender de `simulacao`. O seletor `?estado=`, o mock e a prop `simulacao` saem, e o teste de concluir sem distração da #14 deixa de comparar a página inteira.
 
-_Pendente._
+### Modelo de dados
+| Tabela | Coluna | Tipo | Regras |
+|---|---|---|---|
+| `tarefas` (existente) | — | — | Sem mudança: `feita_em` (#14) basta. Nenhuma migração |
+| `aparelhos` (existente) | — | — | Sem mudança |
+
+### Regras de negócio
+- `contarProgresso(tarefas)` em `src/lib/domain/progresso.ts` (pura) — recebe as tarefas que estão na lista e devolve `{ feitas, total }`: `total` é o número de tarefas, `feitas` as que têm `feitaEm` diferente de `null`. Tarefa ainda entrando (id `otimista-…`) conta no total; a removida no prazo de desfazer já não está na lista, então não conta. Lista vazia devolve `{ feitas: 0, total: 0 }`. (AC-15.1, AC-15.2, AC-15.3)
+- Exibição em `src/components/hoje/lista-de-hoje.tsx` e `src/components/hoje/progresso-do-dia.tsx` (tela, não domínio) — a linha só aparece com `total > 0`; "feita" no singular com `total === 1`; `aria-live="polite"` sem `role="status"`; tudo feito é dito do mesmo jeito. (AC-15.1, AC-15.4)
+
+### Contratos
+- **Leitura:** nenhuma nova. `listarTarefasDeHoje` (#8, #14) → `ListaDeHoje` em `src/app/(app)/page.tsx`; a tela calcula o progresso com `contarProgresso` sobre a lista otimista.
+- Não há action nova (anotar, marcar e remover, das #8, #13 e #14, já atualizam a lista, e o progresso acompanha), então não há mensagem de erro nova.
+- **Tela:** `ListaDeHoje({ tarefas })` perde a prop `simulacao`; `ProgressoDoDia` recebe `feitas` e `total` de `contarProgresso`.
+
+### Troca dos mocks
+| Mock do protótipo | Vira |
+|---|---|
+| `lerEstadoDePreview` e `?estado=` (`padrao`, `vazio`, `carregando`, `erro`) | Removidos. A página não lê `searchParams` |
+| `TAREFAS_DE_EXEMPLO` | Removido. O teste anota as tarefas pela UI |
+| `?estado=carregando` | Fallback do `<Suspense>` (`ListaCarregando`) |
+| `?estado=erro`, `ATRASO_DA_FALHA_MS` e a prop `simulacao` | Removidos. O erro de marcar é o real, da #14 |
+| `src/lib/mocks/progresso-do-dia.ts` | Apagado |
+| `{simulacao ? <ProgressoDoDia …/> : null}` | `{total > 0 ? <ProgressoDoDia …/> : null}` |
+
+### Estados reais
+| Estado | Como aparece com dados reais |
+|---|---|
+| Vazio | Sem tarefas, "Nada para hoje ainda. Anote a primeira tarefa." e **sem** a linha de progresso (AC-15.4) |
+| Carregando | Fallback do `<Suspense>` (`ListaCarregando`, #8), sem a linha |
+| Erro | Abrir a lista: `src/app/(app)/error.tsx` (#8). Marcar com falha: a tarefa volta ao grupo de antes (#14) e o progresso volta ao número de antes, porque sai da mesma lista |
+
+### Plano de testes
+| AC | Teste de aceite (`e2e/15-progresso-do-dia.spec.ts`) | Como preparar o "Dado" | Unidade (Vitest) |
+|---|---|---|---|
+| AC-15.1 | `AC-15.1 — Mostra o progresso`: a página mostra "1 de 3 feitas" | Anota 3 tarefas pela UI e marca uma pela caixa; banco zerado antes de cada teste | `describe("contarProgresso")`: 3 tarefas com 1 feita → `{ feitas: 1, total: 3 }` |
+| AC-15.2 | `AC-15.2 — Atualiza ao concluir`: de "1 de 3 feitas" marca outra e vê "2 de 3 feitas" (e desmarcar volta a 1) | Mesmo preparo do AC-15.1 | `describe("contarProgresso")`: marcar outra tarefa muda `feitas` e mantém `total` |
+| AC-15.3 | `AC-15.3 — Atualiza ao anotar uma tarefa nova`: de "2 de 3 feitas" anota uma tarefa e vê "2 de 4 feitas" | Anota 3 e marca 2 pela UI | `describe("contarProgresso")`: tarefa pendente a mais muda só `total` |
+| AC-15.4 | `AC-15.4 — Sem tarefas não mostra progresso`: sem tarefas, nenhum texto "de N feita(s)"; depois de anotar uma, aparece "0 de 1 feita" | Banco zerado, nenhuma tarefa | `describe("contarProgresso")`: lista vazia → `{ feitas: 0, total: 0 }` |
+
+Ajuste do teste da #14: em `e2e/14-concluir-tarefa.spec.ts`, o teste de concluir sem distração passa a comparar o texto da **lista de tarefas** (`getByRole("list")`) antes e depois de marcar, no lugar de `page.locator("body")`. A linha de progresso fica fora da lista e muda de propósito ("0 de 1 feita" → "1 de 1 feita"); o resto do critério da #14 sobre distração (sem `audio`/`video`, sem `role="status"`, sem aviso do Sonner, sem ponto/conquista/parabéns, sem animação) continua. Testes extras, sem ID de AC: `a remoção tira a tarefa da conta e desfazer a devolve` e `marcar com a conexão caída volta ao número de antes`. Nenhum teste depende de hora do servidor.
+
+### Decisões e riscos
+- **A conta fica na tela, sobre a lista otimista, e não numa consulta própria (escolha do piloto)** — segue o protótipo: o número muda na hora ao marcar, anotar e remover sem ida ao servidor, e não repete a regra de contagem num segundo lugar; alternativa: um `contarProgressoDeHoje(db, …)` com `COUNT … FILTER`, que exigiria passar o número pela action e perderia o efeito imediato.
+- **`contarProgresso` é uma função pura de domínio (escolha do piloto)** — a tela precisa dela (padrão "Regra pura usada pela tela"), e assim a regra tem teste de unidade e rastreabilidade; alternativa: contar inline na tela, sem teste de unidade.
+- **Teste da #14 (concluir sem distração) ajustado em vez de esconder o progresso (escolha do piloto)** — o CAP-3 pede que o número mude ao concluir, então o teste que comparava o `body` inteiro compara só a lista; alternativa: manter o progresso fora de `/`, o que contraria o AC-15.1.
+- **A linha de progresso não leva `role="status"`** — o teste da #14 não aceita `role="status"` ao marcar; `aria-live="polite"` já avisa leitores de tela.
+- **Removida no prazo de desfazer sai da conta; se o servidor recusar, volta** — vem da lista da #13, nenhuma regra nova.
+- **Novo padrão em `docs/arquitetura.md`** — "Derivar um número da lista na tela" (regra pura de domínio sobre a lista otimista).
+- **Seletor `?estado=`, mock e `simulacao` removidos** — como nas #9 a #14.
+- **Sem dependência de outras stories** — só `tarefas.feita_em` da #14; sem migração.
+- **Nota para o dev:** `src/components/hoje/progresso-do-dia.tsx` já existe do protótipo e fica como está.
