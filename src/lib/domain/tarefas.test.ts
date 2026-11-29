@@ -1,33 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { criarDbDeTeste } from "@/db/testing";
 import { aparelhos, tarefas } from "@/db/schema";
-import {
-  ERRO_TAREFA_LONGA,
-  ERRO_TAREFA_VAZIA,
-  anotarTarefa,
-  listarTarefasDeHoje,
-  normalizarTexto,
-} from "./tarefas";
+import { anotarTarefa, listarTarefasDeHoje } from "./tarefas";
+import { ERRO_TAREFA_LONGA, ERRO_TAREFA_VAZIA } from "./texto-da-tarefa";
 
 const APARELHO = "0b0f6c1e-6f1a-4c1a-9d4e-1a2b3c4d5e6f";
 const OUTRO_APARELHO = "5a9d2c3b-1e4f-4a6b-8c7d-9e0f1a2b3c4d";
 const HOJE = new Date("2026-11-26T15:00:00Z");
-
-describe("normalizarTexto", () => {
-  it("tira os espaços das pontas", () => {
-    expect(normalizarTexto("  Ligar para o contador  ")).toEqual({ ok: true, valor: "Ligar para o contador" });
-  });
-
-  it("recusa texto vazio ou só com espaços", () => {
-    expect(normalizarTexto("")).toEqual({ ok: false, erro: ERRO_TAREFA_VAZIA });
-    expect(normalizarTexto("   ")).toEqual({ ok: false, erro: ERRO_TAREFA_VAZIA });
-  });
-
-  it("aceita 200 caracteres e recusa 201", () => {
-    expect(normalizarTexto("a".repeat(200))).toEqual({ ok: true, valor: "a".repeat(200) });
-    expect(normalizarTexto("a".repeat(201))).toEqual({ ok: false, erro: ERRO_TAREFA_LONGA });
-  });
-});
 
 describe("listarTarefasDeHoje", () => {
   it("sem aparelho devolve lista vazia", async () => {

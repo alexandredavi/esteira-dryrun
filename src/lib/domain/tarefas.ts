@@ -4,27 +4,13 @@ import type { Db } from "@/db";
 import { tarefas } from "@/db/schema";
 import type { Tarefa } from "@/lib/types/tarefa";
 import { diaDeHoje } from "./dia";
-
-export const TAMANHO_MAXIMO_DA_TAREFA = 200;
-
-export const ERRO_TAREFA_VAZIA = "Escreva a tarefa antes de anotar.";
-export const ERRO_TAREFA_LONGA = `A tarefa pode ter até ${TAMANHO_MAXIMO_DA_TAREFA} caracteres.`;
-
-export type Resultado<T> = { ok: true; valor: T } | { ok: false; erro: string };
+import { normalizarTexto, type Resultado } from "./texto-da-tarefa";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** O valor do cookie `pauta_aparelho` só vale se for um UUID. */
 export function ehIdDeAparelho(valor: string | null | undefined): valor is string {
   return typeof valor === "string" && UUID.test(valor);
-}
-
-/** Tira os espaços das pontas e aplica o tamanho de 1 a 200 caracteres. */
-export function normalizarTexto(texto: string): Resultado<string> {
-  const limpo = texto.trim();
-  if (limpo.length === 0) return { ok: false, erro: ERRO_TAREFA_VAZIA };
-  if (limpo.length > TAMANHO_MAXIMO_DA_TAREFA) return { ok: false, erro: ERRO_TAREFA_LONGA };
-  return { ok: true, valor: limpo };
 }
 
 /** Tarefas de hoje do aparelho, na ordem em que foram anotadas. Sem aparelho, `[]` sem tocar no banco. */

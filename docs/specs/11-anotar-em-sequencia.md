@@ -2,7 +2,7 @@
 issue: 11
 epic: 5
 slug: anotar-em-sequencia
-status: spec
+status: dev
 ---
 
 # #11 — Anotar várias tarefas em sequência
