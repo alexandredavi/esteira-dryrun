@@ -1,8 +1,3 @@
-import Link from "next/link";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { buttonVariants } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-
 /** Os únicos eventos que o Pauta conta (RNF de privacidade do PRD). Nenhum leva o texto da tarefa. */
 const EVENTOS_ANONIMOS = [
   { nome: "Primeiro acesso", quando: "O Pauta abriu pela primeira vez neste navegador." },
@@ -63,33 +58,5 @@ export function ConteudoDaPrivacidade() {
         </p>
       </section>
     </div>
-  );
-}
-
-export function PrivacidadeCarregando() {
-  return (
-    <div aria-busy="true" aria-label="Carregando a página de privacidade" className="flex flex-col gap-6">
-      <Skeleton className="h-6 w-full" />
-      {[0, 1, 2].map((secao) => (
-        <div key={secao} className="flex flex-col gap-2">
-          <Skeleton className="h-7 w-1/2" />
-          <Skeleton className="h-5 w-full" />
-          <Skeleton className="h-5 w-5/6" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function PrivacidadeComErro() {
-  return (
-    <Alert variant="destructive" className="gap-2">
-      <AlertTitle>Não deu para abrir esta página.</AlertTitle>
-      <AlertDescription>Tente de novo em instantes. Sua lista de hoje continua como estava.</AlertDescription>
-      {/* Fora do AlertDescription: lá dentro todo <a> vira link sublinhado e perde a forma de botão. */}
-      <Link href="/privacidade" className={buttonVariants({ variant: "secondary", className: "h-11 justify-self-start px-4" })}>
-        Tentar de novo
-      </Link>
-    </Alert>
   );
 }
