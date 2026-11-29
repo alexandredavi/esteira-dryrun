@@ -2,7 +2,7 @@
 issue: 15
 epic: 6
 slug: progresso-do-dia
-status: spec
+status: dev
 ---
 
 # #15 — Ver o progresso do dia
@@ -167,3 +167,6 @@ Ajuste do teste da #14: em `e2e/14-concluir-tarefa.spec.ts`, o teste de concluir
 - **Seletor `?estado=`, mock e `simulacao` removidos** — como nas #9 a #14.
 - **Sem dependência de outras stories** — só `tarefas.feita_em` da #14; sem migração.
 - **Nota para o dev:** `src/components/hoje/progresso-do-dia.tsx` já existe do protótipo e fica como está.
+
+### Notas de implementação
+- `contarProgresso` aceita um segundo parâmetro opcional, `ehFeita`, para a tela informar a marcação otimista (`useOptimistic` por id); sem ele, vale `feitaEm !== null`. A assinatura da Técnica (`contarProgresso(tarefas)`) continua valendo.
