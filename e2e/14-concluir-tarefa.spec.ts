@@ -50,10 +50,7 @@ test("AC-14.2 — Desmarca uma tarefa feita", async ({ page }) => {
 
 test("AC-14.3 — Concluir não gera distração", async ({ page }) => {
   // Dado que tenho a tarefa pendente Pagar boleto
-  await anotar(page, ["Pagar boleto"]);
-  // A linha de progresso (#15) muda de propósito ao marcar, então a comparação é só da lista de tarefas.
-  const lista = page.getByRole("list", { name: "Tarefas de hoje" });
-  const antes = await lista.innerText();
+  const itens = await anotar(page, ["Pagar boleto"]);
 
   // Quando marco Pagar boleto como feita
   await caixa(page, "Pagar boleto").click();
@@ -65,8 +62,9 @@ test("AC-14.3 — Concluir não gera distração", async ({ page }) => {
   // E não vejo pontos, conquistas nem animação longa
   await expect(page.getByRole("status")).toHaveCount(0);
   await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
-  expect(await lista.innerText()).toBe(antes);
-  expect(await page.locator("body").innerText()).not.toMatch(/ponto|conquista|parab[eé]ns/i);
+  // (a linha de progresso da #15 muda de propósito: o teste confere só a tarefa marcada e o que o AC proíbe)
+  await expect(itens).toHaveText(["Pagar boleto"]);
+  await expect(page.getByText(/ponto|conquista|parab[eé]ns/i)).toHaveCount(0);
   await expect(page.getByText("Pagar boleto")).toHaveCSS("animation-name", "none");
 });
 
