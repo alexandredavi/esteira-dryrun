@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { criarDbDeTeste } from "@/db/testing";
 import { aparelhos, tarefas } from "@/db/schema";
-import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje } from "./tarefas";
+import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje, removerTarefa } from "./tarefas";
 import {
   ERRO_CORRECAO_VAZIA,
   ERRO_TAREFA_LONGA,
@@ -164,6 +164,56 @@ describe("corrigirTarefa", () => {
   it("recusa um id de aparelho que não é UUID", async () => {
     const db = await criarDbDeTeste();
     await expect(corrigirTarefa(db, "nao-e-uuid", "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f", "Novo")).rejects.toThrow(
+      "Aparelho inválido.",
+    );
+  });
+});
+
+describe("removerTarefa", () => {
+  async function anotada(db: Awaited<ReturnType<typeof criarDbDeTeste>>, aparelho: string, texto: string, hora: string) {
+    const r = await anotarTarefa(db, aparelho, texto, new Date(`2026-11-26T${hora}Z`));
+    if (!r.ok) throw new Error("preparo falhou");
+    return r.valor;
+  }
+
+  it("apaga a tarefa, devolve o id e mantém a ordem das outras", async () => {
+    const db = await criarDbDeTeste();
+    await anotada(db, APARELHO, "Mandar o relatório", "12:00:00");
+    const cafe = await anotada(db, APARELHO, "Comprar café", "12:30:00");
+    await anotada(db, APARELHO, "Remarcar o dentista", "13:00:00");
+
+    expect(await removerTarefa(db, APARELHO, cafe.id)).toEqual({ ok: true, valor: { id: cafe.id } });
+    const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
+    expect(lista.map((t) => t.texto)).toEqual(["Mandar o relatório", "Remarcar o dentista"]);
+  });
+
+  it("depois de apagar a única tarefa, a lista de hoje volta vazia", async () => {
+    const db = await criarDbDeTeste();
+    const cafe = await anotada(db, APARELHO, "Comprar café", "12:00:00");
+    await removerTarefa(db, APARELHO, cafe.id);
+    expect(await listarTarefasDeHoje(db, APARELHO, HOJE)).toEqual([]);
+  });
+
+  it("id inexistente, que não é UUID ou já removido devolve ERRO_TAREFA_NAO_ENCONTRADA", async () => {
+    const db = await criarDbDeTeste();
+    const cafe = await anotada(db, APARELHO, "Comprar café", "12:00:00");
+    const esperado = { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+    expect(await removerTarefa(db, APARELHO, "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f")).toEqual(esperado);
+    expect(await removerTarefa(db, APARELHO, "nao-e-uuid")).toEqual(esperado);
+    await removerTarefa(db, APARELHO, cafe.id);
+    expect(await removerTarefa(db, APARELHO, cafe.id)).toEqual(esperado);
+  });
+
+  it("não apaga a tarefa de outro aparelho", async () => {
+    const db = await criarDbDeTeste();
+    const doOutro = await anotada(db, OUTRO_APARELHO, "Do outro aparelho", "12:00:00");
+    expect(await removerTarefa(db, APARELHO, doOutro.id)).toEqual({ ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA });
+    expect(await db.select().from(tarefas)).toHaveLength(1);
+  });
+
+  it("recusa um id de aparelho que não é UUID", async () => {
+    const db = await criarDbDeTeste();
+    await expect(removerTarefa(db, "nao-e-uuid", "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f")).rejects.toThrow(
       "Aparelho inválido.",
     );
   });

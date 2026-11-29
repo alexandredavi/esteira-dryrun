@@ -2,7 +2,7 @@
 issue: 13
 epic: 5
 slug: remover-tarefa
-status: spec
+status: dev
 ---
 
 # #13 — Remover uma tarefa com opção de desfazer
