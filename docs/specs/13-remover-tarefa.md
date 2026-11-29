@@ -2,7 +2,7 @@
 issue: 13
 epic: 5
 slug: remover-tarefa
-status: design
+status: spec
 ---
 
 # #13 — Remover uma tarefa com opção de desfazer
@@ -114,6 +114,66 @@ Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carr
 
 ## Técnica
 
-<!-- Preenchido por /esteira:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
+### Visão geral
+Remover é a primeira **exclusão** do produto. O banco não muda: nenhuma tabela ou coluna nova, e sem migração. Entram a função de domínio `removerTarefa`, que apaga a tarefa num único `DELETE` restrito ao aparelho dono, e a server action `remover(id)`. O desfazer fica **só na tela**: ao remover, a tarefa some da lista e um aviso (Sonner) com Desfazer fica 5 s; o servidor só é chamado quando o prazo acaba. Desfazer, portanto, não chama o servidor e a tarefa volta com o mesmo `id` e `criada_em`, no mesmo lugar. O seletor `?estado=` e o mock saem.
 
-_Pendente._
+### Modelo de dados
+| Tabela | Coluna | Tipo | Regras |
+|---|---|---|---|
+| `tarefas` (existente) | todas | — | Sem mudança de schema. Remover é `DELETE`; a tarefa não tem lixeira (fora de escopo) |
+| `aparelhos` (existente) | — | — | Sem mudança. O aparelho continua existindo com zero tarefas |
+
+Sem migração nesta story.
+
+### Regras de negócio
+- `removerTarefa(db, aparelhoId, tarefaId)` em `src/lib/domain/tarefas.ts` — faz **um único `DELETE FROM tarefas WHERE id = … AND aparelho_id = … RETURNING id`** (sem transação) e devolve `{ ok: true, valor: { id } }`. Se nenhuma linha casar (id inexistente, de outro aparelho, já removida ou não UUID), devolve `{ ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA }` ("Não encontramos essa tarefa."), sem lançar e sem tocar em tarefa de outro aparelho. Aparelho inválido lança, como em `corrigirTarefa`. (AC-13.3)
+- `listarTarefasDeHoje(db, aparelhoId, agora)` em `src/lib/domain/tarefas.ts` — sem mudança: depois do `DELETE` a tarefa não vem mais, então não aparece ao abrir o Pauta de novo; e a lista vazia volta ao estado vazio. (AC-13.3, AC-13.4)
+- Comportamento da tela em `src/components/hoje/lista-de-hoje.tsx` (tela, não domínio) — remover esconde a tarefa na hora e mostra o aviso com Desfazer; Desfazer cancela o prazo e devolve a tarefa à posição de antes sem chamar o servidor; passados 5 s, a tela chama `remover`. (AC-13.1, AC-13.2, AC-13.3)
+- Comportamento da lista vazia em `src/components/hoje/lista-de-hoje.tsx` (tela, não domínio) — sem tarefas visíveis, a tela mostra o campo e "Nada para hoje ainda. Anote a primeira tarefa.", com o foco no campo; o Desfazer segue no aviso. (AC-13.4)
+
+### Contratos
+- **Leitura:** sem mudança. `src/app/(app)/page.tsx` volta ao formato da #11 e da #12 (sem `searchParams`): `ListaDeHojeDoAparelho` dentro do `<Suspense>` chama `listarTarefasDeHoje(await getDb(), aparelhoId, new Date())` e passa `tarefas` para `ListaDeHoje`.
+- **Server action** `remover(id)` em `src/app/(app)/actions.ts` → `{ ok: true } | { ok: false, erro }` (tipo `ResultadoDeRemover`). Lê o cookie do aparelho; **sem cookie válido não cria aparelho nem cookie** e devolve "Não encontramos essa tarefa.". Chama `removerTarefa`, converte o `Resultado`, pega a falha do banco com `try/catch` (log sem o texto da pessoa) e termina com `refresh()`. Erros: "Não encontramos essa tarefa." · "Não deu para remover agora. Tente de novo." (falha do banco). A tela mostra no lugar a mensagem do protótipo, "Não deu para remover “…”. Ela voltou para a lista; tente de novo.", com o texto da tarefa.
+- **Tela:** `ListaDeHoje({ tarefas })` perde a prop `simulacao`. Cada remoção pendente é um `id` num conjunto de **escondidas** (estado local da tela, derivado por cima de `tarefas`): a tarefa fica escondida mesmo que um `refresh()` de outra action (anotar, corrigir) traga a lista do servidor, que ainda a tem durante o prazo. O prazo é um `setTimeout` de 5 s por tarefa (valor fixo `PRAZO_PARA_DESFAZER_MS` na tela, não no domínio). Quando o prazo acaba, ou o aviso é arrastado para fora, a tela chama `remover(id)` em `startTransition`, dentro de `try/catch`. Sucesso: o id sai das escondidas (a lista do servidor já não o traz). Falha (`{ ok: false }` ou rejeição): o id sai das escondidas, a tarefa volta ao mesmo lugar (a ordem é a de `criadaEm`, intacta) e a mensagem aparece na linha (`role="alert"`, `text-destructive`); remover de novo tira a mensagem. Rejeição (rede) usa "Não deu para remover “…”. Confira a conexão; ela voltou para a lista.".
+- A lixeira fica `disabled` enquanto o id é `otimista-…`, como o lápis da #12. O `Toaster` do Sonner fica montado em `src/app/(app)/layout.tsx`, embaixo e no centro.
+
+### Troca dos mocks
+| Mock do protótipo | Vira |
+|---|---|
+| `lerEstadoDePreview` e `?estado=` (`padrao`, `vazio`, `carregando`, `erro`) | Removidos. A página não lê `searchParams` |
+| `?estado=padrao` (`TAREFAS_DE_EXEMPLO`) e `?estado=vazio` | Removidos. O teste anota "Comprar café" pela UI |
+| `?estado=carregando` | Fallback do `<Suspense>` (`ListaCarregando`) |
+| `?estado=erro` e `erroAoRemover` | A falha real da action; a mensagem com o texto da tarefa passa a ser montada na tela |
+| `CHAVE_DAS_REMOVIDAS` e o `sessionStorage` | Removidos. A remoção definitiva é a do banco: a tarefa já não vem do servidor ao recarregar (some também o flash da tarefa removida na hidratação) |
+| Prop `simulacao` e o estado em memória (`anotarEmMemoria`, `anotadasEmMemoria`) | Removidos. A tela sempre chama `anotar`, `corrigir` e `remover` |
+| `PRAZO_PARA_DESFAZER_MS` | Constante na própria tela (`lista-de-hoje.tsx`) |
+| `src/lib/mocks/remover-tarefa.ts` | Apagado |
+
+### Estados reais
+| Estado | Como aparece com dados reais |
+|---|---|
+| Vazio | Sem tarefas (inclusive depois de remover a última), "Nada para hoje ainda. Anote a primeira tarefa." (#8), com o foco no campo; o aviso de Desfazer continua visível |
+| Carregando | Fallback do `<Suspense>`: `ListaCarregando` (#8). Remover não tem carregando próprio: a tarefa some na hora |
+| Erro | Abrir a lista: `src/app/(app)/error.tsx` (#8), sem mudança. Remover: a tarefa volta com a mensagem da tela na linha (`role="alert"`); action rejeitada: mensagem de conexão, com a lista de pé |
+
+### Plano de testes
+| AC | Teste de aceite (`e2e/13-remover-tarefa.spec.ts`) | Como preparar o "Dado" | Unidade (Vitest) |
+|---|---|---|---|
+| AC-13.1 | `AC-13.1 — Remove uma tarefa`: anota "Comprar café"; clica em "Remover “Comprar café”"; o item some e aparece "“Comprar café” saiu da lista." com o botão "Desfazer" | Tarefa anotada pela UI; banco zerado antes de cada teste | — (a ação é só da tela até o prazo acabar; o `DELETE` é coberto no AC-13.3) |
+| AC-13.2 | `AC-13.2 — Desfaz a remoção`: anota "Mandar o relatório", "Comprar café" e "Remarcar o dentista"; remove "Comprar café" e clica em "Desfazer"; os `listitem` têm `toHaveText` na ordem original; passa o prazo e recarrega e a ordem continua | Tarefas anotadas pela UI. O prazo é de **navegador**: `page.clock.install()` antes do `goto`, e `page.clock.fastForward(6000)` para provar que o desfazer cancelou o prazo | — (Desfazer não chama o servidor; o recarregar prova que nada foi apagado) |
+| AC-13.3 | `AC-13.3 — Remoção vira definitiva depois do prazo`: anota "Comprar café"; remove; `page.clock.fastForward(5000)`; o aviso e o "Desfazer" somem; recarrega e "Comprar café" não volta | Tarefa anotada pela UI; `page.clock` só para o `setTimeout` do navegador, e a chamada da action usa a rede real | `describe("removerTarefa")`: apaga a tarefa e devolve o `id`; `listarTarefasDeHoje` já não a traz e mantém a ordem das outras; id inexistente, não UUID, já removido e **tarefa de outro aparelho** → `ERRO_TAREFA_NAO_ENCONTRADA` sem apagar a do outro; aparelho inválido lança |
+| AC-13.4 | `AC-13.4 — Remover a última tarefa volta ao estado vazio`: anota "Comprar café" e remove; vê o campo de anotar, "Nada para hoje ainda. Anote a primeira tarefa." e o foco no campo | Tarefa anotada pela UI | `describe("removerTarefa")`: depois de apagar a única tarefa, `listarTarefasDeHoje` devolve `[]` |
+
+Testes extras, sem ID de AC, no mesmo arquivo: `remover com a conexão caída devolve a tarefa à lista` (anota, `page.route` aborta os `POST`, remove e avança o relógio; a tarefa volta no mesmo lugar com a mensagem de falha) e `a lixeira fica desabilitada enquanto a tarefa ainda está sendo anotada`, quando der para observar. Nenhum teste de aceite depende de hora do servidor.
+
+### Decisões e riscos
+- **O servidor só apaga quando o prazo acaba; Desfazer não o chama** — segue o protótipo aprovado. Apagar na hora e recriar no Desfazer mudaria o `id` e o `criada_em`, e a tarefa não voltaria ao mesmo lugar (AC-13.2). O `DELETE` é um único comando, sem transação (o Neon via HTTP não tem `db.transaction()`).
+- **Fechar ou recarregar a aba durante os 5 s mantém a tarefa (escolha do piloto)** — o `setTimeout` morre com a página e o servidor nunca recebeu a remoção, então a tarefa volta ao reabrir; é a opção segura (não apaga o que a pessoa pode não ter visto terminar) e igual ao protótipo; alternativa: apagar no servidor na hora e restaurar com o mesmo `id` e `criada_em` num `INSERT` no Desfazer, o que cria uma segunda escrita e deixa a remoção definitiva sem prazo.
+- **Prazo de 5 s num `setTimeout` próprio, sem pausar com o mouse (escolha do piloto)** — valor confirmado do protótipo, igual no toque e no mouse; alternativa: o prazo do próprio Sonner, que pausa ao passar o mouse e deixaria o tempo do aviso diferente do tempo da remoção.
+- **Remover tarefa já removida devolve `{ ok: false }` (escolha do piloto)** — segue o padrão de `docs/arquitetura.md` (nenhuma linha afetada vira `{ ok: false, erro }`), e a tela devolve a tarefa à lista com a mensagem; se foi removida em outra aba, o próximo `refresh()` a tira; alternativa: tratar como sucesso (remoção idempotente), o que esconderia um id ou aparelho errado.
+- **Remoção de tarefa de dia anterior não é bloqueada no servidor** — `removerTarefa` não filtra por `dia`, como `corrigirTarefa` (#12), para não recusar uma remoção feita perto da virada do dia.
+- **Várias remoções ao mesmo tempo** — cada uma tem o seu aviso e o seu prazo; a ordem de volta é sempre a de `criadaEm`, então desfazer qualquer uma devolve a tarefa ao seu lugar.
+- **Duas abas** — vale a última gravação; sem controle de versão, aceitável para uma lista pessoal de um aparelho.
+- **Novo padrão em `docs/arquitetura.md`** — "Desfazer com prazo na tela" (a escrita só vai ao servidor quando o prazo acaba) e "Exclusão de um registro" (um único `DELETE … WHERE id AND aparelho_id RETURNING`).
+- **Seletor `?estado=`, mock e `sessionStorage` removidos** — como nas #9 a #12: os estados reais são cobertos pelos testes e o seletor em produção esconderia a lista real.
+- **Sem dependência de outras stories** — usa só `tarefas` e `aparelhos` da #8; o `Toaster` do Sonner já existe em `src/components/ui/sonner.tsx`.
