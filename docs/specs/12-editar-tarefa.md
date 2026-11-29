@@ -2,7 +2,7 @@
 issue: 12
 epic: 5
 slug: editar-tarefa
-status: spec
+status: dev
 ---
 
 # #12 — Corrigir o texto de uma tarefa

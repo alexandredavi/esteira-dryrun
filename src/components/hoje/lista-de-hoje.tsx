@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { anotar, type ResultadoDeAnotar } from "@/app/(app)/actions";
+import { anotar, corrigir, type ResultadoDeAnotar, type ResultadoDeCorrigir } from "@/app/(app)/actions";
 import {
   ERRO_TAREFA_VAZIA,
   normalizarTexto,
@@ -15,7 +15,6 @@ import {
 } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
-import { ERRO_AO_CORRIGIR, ESPERA_DA_SIMULACAO_MS } from "@/lib/mocks/editar-tarefa";
 import { ItemDaTarefa } from "./item-da-tarefa";
 
 /** O contador aparece só perto do limite, para o campo ficar calmo no uso normal. */
@@ -26,30 +25,20 @@ const ERRO_DE_CONEXAO = "Não deu para anotar agora. Confira a conexão e tente 
 
 type Erro = { tipo: "limite" | "falha"; mensagem: string };
 
-/**
- * Protótipo da #12. Ainda não há action de editar: a correção vale só nesta aba, em todos os modos.
- * `memoria` também anota só nesta aba (lista de exemplo ou vazia, sem banco); `falha` faz toda correção falhar.
- * Sem `simulacao`, a lista e o anotar são os reais (#8 e #11).
- */
-export type Simulacao = "memoria" | "falha";
+/** Mensagem da correção rejeitada (rede caiu, servidor fora do ar). */
+const ERRO_DE_CONEXAO_AO_CORRIGIR = "Não deu para salvar a correção. Confira a conexão e tente de novo.";
 
 type Falha = { id: string; mensagem: string; tentativa: string };
 
-async function anotarEmMemoria(texto: string): Promise<ResultadoDeAnotar> {
-  return { ok: true, tarefa: { id: `memoria-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString() } };
-}
+const SEM_CORRECOES: Record<string, string> = {};
 
-async function corrigirSimulado(simulacao: Simulacao | undefined): Promise<{ ok: true } | { ok: false; erro: string }> {
-  await new Promise((resolver) => setTimeout(resolver, ESPERA_DA_SIMULACAO_MS));
-  return simulacao === "falha" ? { ok: false, erro: ERRO_AO_CORRIGIR } : { ok: true };
-}
-
-export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
-  const [anotadasEmMemoria, setAnotadasEmMemoria] = useState<Tarefa[]>([]);
-  const base = simulacao ? [...tarefas, ...anotadasEmMemoria] : tarefas;
-  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
-  // Correções feitas nesta aba, por id da tarefa. A tarefa fica no mesmo lugar da lista (AC-12.1).
-  const [correcoes, setCorrecoes] = useState<Record<string, string>>({});
+export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
+  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+  // Correções mostradas na hora, por id da tarefa. A tarefa fica no mesmo lugar da lista (AC-12.1).
+  const [correcoes, corrigirNaHora] = useOptimistic(
+    SEM_CORRECOES,
+    (atual: Record<string, string>, correcao: { id: string; texto: string }) => ({ ...atual, [correcao.id]: correcao.texto }),
+  );
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [falhaDaCorrecao, setFalhaDaCorrecao] = useState<Falha | null>(null);
   const [texto, setTexto] = useState("");
@@ -97,15 +86,11 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeAnotar;
       try {
-        resultado = simulacao ? await anotarEmMemoria(limpo) : await anotar(limpo);
+        resultado = await anotar(limpo);
       } catch {
         resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
-      if (resultado.ok) {
-        const anotada = resultado.tarefa;
-        if (simulacao) setAnotadasEmMemoria((atuais) => [...atuais, anotada]);
-        return;
-      }
+      if (resultado.ok) return;
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -118,15 +103,20 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
     });
   }
 
-  function corrigir(id: string, anterior: string, novoTexto: string) {
-    // A correção aparece na hora. Se o servidor recusar, o texto anterior volta e a edição reabre
-    // com o que a pessoa tentou, para ela salvar de novo com Enter.
-    setCorrecoes((atuais) => ({ ...atuais, [id]: novoTexto }));
+  function corrigirTexto(id: string, novoTexto: string) {
+    // A correção aparece na hora. Se o servidor recusar, o texto anterior volta (a otimista cai) e a edição
+    // reabre com o que a pessoa tentou, para ela salvar de novo com Enter.
     setFalhaDaCorrecao(null);
     setEditandoId(null);
-    void corrigirSimulado(simulacao).then((resultado) => {
+    startTransition(async () => {
+      corrigirNaHora({ id, texto: novoTexto });
+      let resultado: ResultadoDeCorrigir;
+      try {
+        resultado = await corrigir(id, novoTexto);
+      } catch {
+        resultado = { ok: false, erro: ERRO_DE_CONEXAO_AO_CORRIGIR };
+      }
       if (resultado.ok) return;
-      setCorrecoes((atuais) => ({ ...atuais, [id]: anterior }));
       setFalhaDaCorrecao({ id, mensagem: resultado.erro, tentativa: novoTexto });
       setEditandoId(id);
     });
@@ -195,6 +185,7 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
                     key={tarefa.id}
                     texto={textoAtual}
                     editando={editandoId === tarefa.id}
+                    desabilitado={tarefa.id.startsWith("otimista-")}
                     falha={falhaDaCorrecao?.id === tarefa.id ? falhaDaCorrecao : null}
                     aoEditar={() => {
                       setFalhaDaCorrecao(null);
@@ -204,7 +195,7 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
                       setFalhaDaCorrecao(null);
                       setEditandoId(null);
                     }}
-                    aoSalvar={(novoTexto) => corrigir(tarefa.id, textoAtual, novoTexto)}
+                    aoSalvar={(novoTexto) => corrigirTexto(tarefa.id, novoTexto)}
                   />
                 );
               })}

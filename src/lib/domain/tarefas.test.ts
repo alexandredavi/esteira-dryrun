@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { criarDbDeTeste } from "@/db/testing";
 import { aparelhos, tarefas } from "@/db/schema";
-import { anotarTarefa, listarTarefasDeHoje } from "./tarefas";
-import { ERRO_TAREFA_LONGA, ERRO_TAREFA_VAZIA } from "./texto-da-tarefa";
+import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje } from "./tarefas";
+import {
+  ERRO_CORRECAO_VAZIA,
+  ERRO_TAREFA_LONGA,
+  ERRO_TAREFA_NAO_ENCONTRADA,
+  ERRO_TAREFA_VAZIA,
+} from "./texto-da-tarefa";
 
 const APARELHO = "0b0f6c1e-6f1a-4c1a-9d4e-1a2b3c4d5e6f";
 const OUTRO_APARELHO = "5a9d2c3b-1e4f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -94,5 +99,72 @@ describe("anotarTarefa", () => {
   it("recusa um id de aparelho que não é UUID", async () => {
     const db = await criarDbDeTeste();
     await expect(anotarTarefa(db, "nao-e-uuid", "Tarefa", HOJE)).rejects.toThrow("Aparelho inválido.");
+  });
+});
+
+describe("corrigirTarefa", () => {
+  async function anotada(db: Awaited<ReturnType<typeof criarDbDeTeste>>, aparelho: string, texto: string) {
+    const r = await anotarTarefa(db, aparelho, texto, new Date("2026-11-26T12:00:00Z"));
+    if (!r.ok) throw new Error("preparo falhou");
+    return r.valor;
+  }
+
+  it("troca o texto e devolve o mesmo id e criadaEm, sem espaços nas pontas", async () => {
+    const db = await criarDbDeTeste();
+    const original = await anotada(db, APARELHO, "Ligar pro contador");
+    const r = await corrigirTarefa(db, APARELHO, original.id, "  Ligar para o contador ");
+    expect(r).toEqual({ ok: true, valor: { id: original.id, texto: "Ligar para o contador", criadaEm: original.criadaEm } });
+  });
+
+  it("a tarefa corrigida continua na mesma posição da lista", async () => {
+    const db = await criarDbDeTeste();
+    const primeira = await anotada(db, APARELHO, "Ligar pro contador");
+    await anotarTarefa(db, APARELHO, "Revisar a proposta", new Date("2026-11-26T13:00:00Z"));
+    await corrigirTarefa(db, APARELHO, primeira.id, "Ligar para o contador");
+    const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
+    expect(lista.map((t) => t.texto)).toEqual(["Ligar para o contador", "Revisar a proposta"]);
+  });
+
+  it("texto vazio ou só espaços devolve ERRO_CORRECAO_VAZIA e não altera nada", async () => {
+    const db = await criarDbDeTeste();
+    const original = await anotada(db, APARELHO, "Ligar para o contador");
+    expect(await corrigirTarefa(db, APARELHO, original.id, "")).toEqual({ ok: false, erro: ERRO_CORRECAO_VAZIA });
+    expect(await corrigirTarefa(db, APARELHO, original.id, "   ")).toEqual({ ok: false, erro: ERRO_CORRECAO_VAZIA });
+    const [gravada] = await db.select().from(tarefas);
+    expect(gravada.texto).toBe("Ligar para o contador");
+  });
+
+  it("201 caracteres devolve ERRO_TAREFA_LONGA e 200 é aceito", async () => {
+    const db = await criarDbDeTeste();
+    const original = await anotada(db, APARELHO, "Ligar para o contador");
+    expect(await corrigirTarefa(db, APARELHO, original.id, "a".repeat(201))).toEqual({ ok: false, erro: ERRO_TAREFA_LONGA });
+    const [intacta] = await db.select().from(tarefas);
+    expect(intacta.texto).toBe("Ligar para o contador");
+    const r = await corrigirTarefa(db, APARELHO, original.id, "a".repeat(200));
+    expect(r.ok).toBe(true);
+  });
+
+  it("id inexistente ou que não é UUID devolve ERRO_TAREFA_NAO_ENCONTRADA", async () => {
+    const db = await criarDbDeTeste();
+    await anotada(db, APARELHO, "Tarefa");
+    const esperado = { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+    expect(await corrigirTarefa(db, APARELHO, "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f", "Novo")).toEqual(esperado);
+    expect(await corrigirTarefa(db, APARELHO, "nao-e-uuid", "Novo")).toEqual(esperado);
+  });
+
+  it("não altera a tarefa de outro aparelho", async () => {
+    const db = await criarDbDeTeste();
+    const doOutro = await anotada(db, OUTRO_APARELHO, "Do outro aparelho");
+    const r = await corrigirTarefa(db, APARELHO, doOutro.id, "Invadida");
+    expect(r).toEqual({ ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA });
+    const [gravada] = await db.select().from(tarefas);
+    expect(gravada.texto).toBe("Do outro aparelho");
+  });
+
+  it("recusa um id de aparelho que não é UUID", async () => {
+    const db = await criarDbDeTeste();
+    await expect(corrigirTarefa(db, "nao-e-uuid", "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f", "Novo")).rejects.toThrow(
+      "Aparelho inválido.",
+    );
   });
 });
