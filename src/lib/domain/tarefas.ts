@@ -81,3 +81,20 @@ export async function corrigirTarefa(
   if (!linha) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
   return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criadaEm.toISOString() } };
 }
+
+/**
+ * Apaga uma tarefa (#13). Um único DELETE com `aparelho_id` no WHERE: a posse é checada na própria escrita,
+ * sem leitura antes e sem transação. Nenhuma linha afetada (inexistente, de outro aparelho, já removida) vira erro.
+ */
+export async function removerTarefa(db: Db, aparelhoId: string, tarefaId: string): Promise<Resultado<{ id: string }>> {
+  if (!ehIdDeAparelho(aparelhoId)) throw new Error("Aparelho inválido.");
+  // Id que não é UUID nunca casa com nada (e o Postgres lançaria ao converter).
+  if (!ehIdDeAparelho(tarefaId)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  const [linha] = await db
+    .delete(tarefas)
+    .where(and(eq(tarefas.id, tarefaId), eq(tarefas.aparelhoId, aparelhoId)))
+    .returning({ id: tarefas.id });
+  if (!linha) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+  return { ok: true, valor: { id: linha.id } };
+}

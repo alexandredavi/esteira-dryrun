@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
-import { anotarTarefa, corrigirTarefa, ehIdDeAparelho } from "@/lib/domain/tarefas";
+import { anotarTarefa, corrigirTarefa, ehIdDeAparelho, removerTarefa } from "@/lib/domain/tarefas";
 import { ERRO_TAREFA_NAO_ENCONTRADA } from "@/lib/domain/texto-da-tarefa";
 import type { Tarefa } from "@/lib/types/tarefa";
 import { COOKIE_DO_APARELHO } from "./aparelho";
@@ -60,4 +60,24 @@ export async function corrigir(id: string, texto: string): Promise<ResultadoDeCo
 
   refresh();
   return { ok: true, tarefa: resultado.valor };
+}
+
+export type ResultadoDeRemover = { ok: true } | { ok: false; erro: string };
+
+/** Remove uma tarefa deste aparelho. Sem cookie válido, não cria aparelho nem cookie. */
+export async function remover(id: string): Promise<ResultadoDeRemover> {
+  const atual = (await cookies()).get(COOKIE_DO_APARELHO)?.value;
+  if (!ehIdDeAparelho(atual)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  let resultado;
+  try {
+    resultado = await removerTarefa(await getDb(), atual, id);
+  } catch (erro) {
+    console.error("Falha ao remover tarefa:", erro instanceof Error ? erro.message : erro);
+    return { ok: false, erro: "Não deu para remover agora. Tente de novo." };
+  }
+  if (!resultado.ok) return resultado;
+
+  refresh();
+  return { ok: true };
 }

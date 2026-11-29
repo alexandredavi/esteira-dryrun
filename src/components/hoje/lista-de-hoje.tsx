@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useEffect, useId, useOptimistic, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,7 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { anotar, corrigir, type ResultadoDeAnotar, type ResultadoDeCorrigir } from "@/app/(app)/actions";
+import {
+  anotar,
+  corrigir,
+  remover as removerNoServidor,
+  type ResultadoDeAnotar,
+  type ResultadoDeCorrigir,
+  type ResultadoDeRemover,
+} from "@/app/(app)/actions";
 import {
   ERRO_TAREFA_VAZIA,
   normalizarTexto,
@@ -16,47 +23,22 @@ import {
 } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
-import { CHAVE_DAS_REMOVIDAS, erroAoRemover, PRAZO_PARA_DESFAZER_MS } from "@/lib/mocks/remover-tarefa";
 import { ItemDaTarefa } from "./item-da-tarefa";
 
-/**
- * Protótipo da #13. Ainda não há action de remover: a remoção vale só nesta aba, em todos os modos.
- * `memoria` anota e corrige só nesta aba (lista de exemplo ou vazia, sem banco); `falha` faz isso e, além disso,
- * toda remoção falha quando o prazo de desfazer acaba. Sem `simulacao`, anotar e corrigir são os reais (#11, #12).
- */
-export type Simulacao = "memoria" | "falha";
-
-// As remoções definitivas ficam no sessionStorage da aba: recarregar a página não traz a tarefa de volta (AC-13.3).
-const EVENTO_DAS_REMOVIDAS = "pauta-removidas";
-
-function lerRemovidas(): string {
-  try {
-    return window.sessionStorage.getItem(CHAVE_DAS_REMOVIDAS) ?? "[]";
-  } catch {
-    return "[]";
-  }
-}
-
-function guardarRemovida(id: string) {
-  try {
-    const atuais = JSON.parse(lerRemovidas()) as string[];
-    window.sessionStorage.setItem(CHAVE_DAS_REMOVIDAS, JSON.stringify([...atuais, id]));
-  } catch {
-    // Sem sessionStorage (aba privada bloqueada), a remoção vale até recarregar.
-  }
-  window.dispatchEvent(new Event(EVENTO_DAS_REMOVIDAS));
-}
-
-function assinarRemovidas(avisar: () => void) {
-  window.addEventListener(EVENTO_DAS_REMOVIDAS, avisar);
-  return () => window.removeEventListener(EVENTO_DAS_REMOVIDAS, avisar);
-}
-
-async function anotarEmMemoria(texto: string): Promise<ResultadoDeAnotar> {
-  return { ok: true, tarefa: { id: `memoria-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString() } };
-}
+/** Por quanto tempo dá para desfazer uma remoção. Só depois disso o servidor é chamado (AC-13.3). */
+const PRAZO_PARA_DESFAZER_MS = 5000;
 
 const SEM_ITENS: string[] = [];
+
+/** Mensagem da remoção que o servidor recusou: a tarefa voltou para o mesmo lugar. */
+function erroAoRemover(texto: string) {
+  return `Não deu para remover “${texto}”. Ela voltou para a lista; tente de novo.`;
+}
+
+/** Mensagem da remoção rejeitada (rede caiu, servidor fora do ar). */
+function erroDeConexaoAoRemover(texto: string) {
+  return `Não deu para remover “${texto}”. Confira a conexão; ela voltou para a lista.`;
+}
 
 function idDoAviso(idDaTarefa: string) {
   return `remocao-${idDaTarefa}`;
@@ -76,21 +58,16 @@ const ERRO_DE_CONEXAO_AO_CORRIGIR = "Não deu para salvar a correção. Confira 
 type Falha = { id: string; mensagem: string; tentativa: string };
 
 const SEM_CORRECOES: Record<string, string> = {};
-const SEM_TAREFAS: Tarefa[] = [];
 
-export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
-  const [anotadasEmMemoria, setAnotadasEmMemoria] = useState<Tarefa[]>(SEM_TAREFAS);
-  const base = simulacao ? [...tarefas, ...anotadasEmMemoria] : tarefas;
-  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
-  const [correcoesEmMemoria, setCorrecoesEmMemoria] = useState<Record<string, string>>(SEM_CORRECOES);
+export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
+  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
 
-  // Remoção (#13): a tarefa some na hora e fica "pendente" pelo prazo de desfazer. Depois, vira definitiva.
-  const [pendentes, setPendentes] = useState<string[]>(SEM_ITENS);
+  // Remoção (#13): a tarefa fica escondida (por cima da lista do servidor, que ainda a tem durante o prazo)
+  // até o servidor confirmar. Desfazer só tira o id das escondidas, sem chamar o servidor.
+  const [escondidas, setEscondidas] = useState<string[]>(SEM_ITENS);
   const [avisosDeRemocao, setAvisosDeRemocao] = useState<Record<string, string>>(SEM_CORRECOES);
   const prazos = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const removidasGuardadas = useSyncExternalStore(assinarRemovidas, lerRemovidas, () => "[]");
-  const removidas = useMemo(() => new Set(JSON.parse(removidasGuardadas) as string[]), [removidasGuardadas]);
-  const visiveis = lista.filter((tarefa) => !pendentes.includes(tarefa.id) && !removidas.has(tarefa.id));
+  const visiveis = lista.filter((tarefa) => !escondidas.includes(tarefa.id));
 
   useEffect(() => {
     const ativos = prazos.current;
@@ -148,16 +125,11 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeAnotar;
       try {
-        resultado = simulacao ? await anotarEmMemoria(limpo) : await anotar(limpo);
+        resultado = await anotar(limpo);
       } catch {
         resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
-      if (resultado.ok) {
-        const anotada = resultado.tarefa;
-        // Dentro da transição: a tarefa em memória entra junto com a saída da otimista, sem aparecer duas vezes.
-        if (simulacao) startTransition(() => setAnotadasEmMemoria((atuais) => [...atuais, anotada]));
-        return;
-      }
+      if (resultado.ok) return;
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -175,11 +147,6 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
     // reabre com o que a pessoa tentou, para ela salvar de novo com Enter.
     setFalhaDaCorrecao(null);
     setEditandoId(null);
-    // Nos estados de preview, as tarefas são de exemplo: a correção fica só nesta aba.
-    if (simulacao) {
-      setCorrecoesEmMemoria((atuais) => ({ ...atuais, [id]: novoTexto }));
-      return;
-    }
     startTransition(async () => {
       corrigirNaHora({ id, texto: novoTexto });
       let resultado: ResultadoDeCorrigir;
@@ -209,7 +176,7 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
     // (ou a anterior), para dar para remover outra pelo teclado; sem nenhuma, vai para o campo (AC-13.4).
     const indice = visiveis.findIndex((item) => item.id === tarefa.id);
     const vizinha = visiveis[indice + 1] ?? visiveis[indice - 1] ?? null;
-    setPendentes((atuais) => [...atuais, tarefa.id]);
+    setEscondidas((atuais) => [...atuais, tarefa.id]);
     setAvisosDeRemocao((atuais) => Object.fromEntries(Object.entries(atuais).filter(([id]) => id !== tarefa.id)));
     focarDepois(vizinha?.id ?? null);
 
@@ -235,24 +202,33 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
     if (prazo === undefined) return;
     clearTimeout(prazo);
     prazos.current.delete(id);
-    setPendentes((atuais) => atuais.filter((pendente) => pendente !== id));
+    setEscondidas((atuais) => atuais.filter((escondida) => escondida !== id));
     toast.dismiss(idDoAviso(id));
     focarDepois(id);
   }
 
   function tornarDefinitiva(id: string, textoAtual: string) {
-    // AC-13.3: acabou o prazo. O aviso some e a remoção fica guardada nesta aba.
+    // AC-13.3: acabou o prazo. O aviso some e o servidor apaga. A tarefa continua escondida até ele responder;
+    // com sucesso, o refresh() da action já traz a lista sem ela. Na falha, ela volta ao mesmo lugar (ordem por criadaEm).
     const prazo = prazos.current.get(id);
     if (prazo !== undefined) clearTimeout(prazo);
     prazos.current.delete(id);
     toast.dismiss(idDoAviso(id));
-    if (simulacao === "falha") {
-      // `?estado=erro`: o servidor recusou. A tarefa volta para o mesmo lugar com o motivo embaixo.
-      setAvisosDeRemocao((atuais) => ({ ...atuais, [id]: erroAoRemover(textoAtual) }));
-    } else {
-      guardarRemovida(id);
-    }
-    setPendentes((atuais) => atuais.filter((pendente) => pendente !== id));
+    startTransition(async () => {
+      let resultado: ResultadoDeRemover;
+      let mensagem = erroAoRemover(textoAtual);
+      try {
+        resultado = await removerNoServidor(id);
+      } catch {
+        resultado = { ok: false, erro: "" };
+        mensagem = erroDeConexaoAoRemover(textoAtual);
+      }
+      // Dentro da transição: a saída das escondidas entra junto com a lista nova do servidor, sem flash.
+      startTransition(() => {
+        if (!resultado.ok) setAvisosDeRemocao((atuais) => ({ ...atuais, [id]: mensagem }));
+        setEscondidas((atuais) => atuais.filter((escondida) => escondida !== id));
+      });
+    });
   }
 
   return (
@@ -312,7 +288,7 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
             <Separator />
             <ul aria-label="Tarefas de hoje" className="flex flex-col">
               {visiveis.map((tarefa) => {
-                const textoAtual = correcoes[tarefa.id] ?? correcoesEmMemoria[tarefa.id] ?? tarefa.texto;
+                const textoAtual = correcoes[tarefa.id] ?? tarefa.texto;
                 return (
                   <ItemDaTarefa
                     key={tarefa.id}
