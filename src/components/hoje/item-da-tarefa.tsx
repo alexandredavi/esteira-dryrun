@@ -34,9 +34,9 @@ type Props = {
   aviso?: string | null;
   /** Identifica os botões desta linha, para a lista mover o foco depois de remover ou marcar. */
   idDaTarefa: string;
-  /** Protótipo da #14: a tarefa está feita (vai para baixo das pendentes, atenuada). */
+  /** A tarefa está feita (vai para baixo das pendentes, atenuada). */
   feita: boolean;
-  /** Protótipo da #14: marca ou desmarca a tarefa (o mesmo gesto). */
+  /** Marca ou desmarca a tarefa (o mesmo gesto). */
   aoAlternar: () => void;
 };
 
