@@ -3,7 +3,8 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
-import { anotarTarefa, ehIdDeAparelho } from "@/lib/domain/tarefas";
+import { anotarTarefa, corrigirTarefa, ehIdDeAparelho } from "@/lib/domain/tarefas";
+import { ERRO_TAREFA_NAO_ENCONTRADA } from "@/lib/domain/texto-da-tarefa";
 import type { Tarefa } from "@/lib/types/tarefa";
 import { COOKIE_DO_APARELHO } from "./aparelho";
 
@@ -36,6 +37,27 @@ export async function anotar(texto: string): Promise<ResultadoDeAnotar> {
       maxAge: QUATROCENTOS_DIAS,
     });
   }
+  refresh();
+  return { ok: true, tarefa: resultado.valor };
+}
+
+export type ResultadoDeCorrigir = { ok: true; tarefa: Tarefa } | { ok: false; erro: string };
+
+/** Corrige o texto de uma tarefa deste aparelho. Sem cookie válido, não cria aparelho nem cookie. */
+export async function corrigir(id: string, texto: string): Promise<ResultadoDeCorrigir> {
+  const atual = (await cookies()).get(COOKIE_DO_APARELHO)?.value;
+  if (!ehIdDeAparelho(atual)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  let resultado;
+  try {
+    resultado = await corrigirTarefa(await getDb(), atual, id, texto);
+  } catch (erro) {
+    // Sem o texto da pessoa no log.
+    console.error("Falha ao corrigir tarefa:", erro instanceof Error ? erro.message : erro);
+    return { ok: false, erro: "Não deu para salvar a correção. Tente de novo." };
+  }
+  if (!resultado.ok) return resultado;
+
   refresh();
   return { ok: true, tarefa: resultado.valor };
 }

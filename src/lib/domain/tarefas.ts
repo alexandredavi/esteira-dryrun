@@ -4,7 +4,13 @@ import type { Db } from "@/db";
 import { tarefas } from "@/db/schema";
 import type { Tarefa } from "@/lib/types/tarefa";
 import { diaDeHoje } from "./dia";
-import { normalizarTexto, type Resultado } from "./texto-da-tarefa";
+import {
+  ERRO_CORRECAO_VAZIA,
+  ERRO_TAREFA_NAO_ENCONTRADA,
+  ERRO_TAREFA_VAZIA,
+  normalizarTexto,
+  type Resultado,
+} from "./texto-da-tarefa";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -47,4 +53,31 @@ export async function anotarTarefa(db: Db, aparelhoId: string, texto: string, ag
   const [linha] = (resultado as unknown as { rows: LinhaCriada[] }).rows;
   if (!linha) throw new Error("A tarefa não voltou do banco.");
   return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criada_em } };
+}
+
+/**
+ * Troca o texto de uma tarefa (#12). Um único UPDATE com `aparelho_id` no WHERE: a posse é checada na própria
+ * escrita, sem leitura antes e sem transação. `criada_em` e `dia` não mudam, então a tarefa fica no mesmo lugar.
+ */
+export async function corrigirTarefa(
+  db: Db,
+  aparelhoId: string,
+  tarefaId: string,
+  texto: string,
+): Promise<Resultado<Tarefa>> {
+  if (!ehIdDeAparelho(aparelhoId)) throw new Error("Aparelho inválido.");
+  const normalizado = normalizarTexto(texto);
+  if (!normalizado.ok) {
+    return normalizado.erro === ERRO_TAREFA_VAZIA ? { ok: false, erro: ERRO_CORRECAO_VAZIA } : normalizado;
+  }
+  // Id que não é UUID nunca casa com nada (e o Postgres lançaria ao converter).
+  if (!ehIdDeAparelho(tarefaId)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  const [linha] = await db
+    .update(tarefas)
+    .set({ texto: normalizado.valor })
+    .where(and(eq(tarefas.id, tarefaId), eq(tarefas.aparelhoId, aparelhoId)))
+    .returning({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm });
+  if (!linha) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+  return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criadaEm.toISOString() } };
 }

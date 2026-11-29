@@ -6,18 +6,22 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Pencil } from "lucide-react";
-import { ERRO_TAREFA_LONGA, normalizarTexto, TAMANHO_MAXIMO_DA_TAREFA } from "@/lib/domain/texto-da-tarefa";
+import {
+  ERRO_CORRECAO_VAZIA,
+  ERRO_TAREFA_LONGA,
+  normalizarTexto,
+  TAMANHO_MAXIMO_DA_TAREFA,
+} from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 
 /** O contador aparece só perto do limite, como no campo de anotar (#11). */
 const CONTADOR_A_PARTIR_DE = 170;
 
-/** AC-12.3: confirmar sem texto não apaga a tarefa. A mensagem diz o que fazer, sem bronca. */
-const ERRO_CORRECAO_VAZIA = "Escreva o novo texto ou cancele.";
-
 type Props = {
   texto: string;
   editando: boolean;
+  /** A tarefa ainda está sendo anotada (id provisório): não há o que corrigir no servidor. */
+  desabilitado?: boolean;
   /** Mensagem de uma correção que o servidor recusou. Ela reabre a edição com o texto que a pessoa tentou. */
   falha: { mensagem: string; tentativa: string } | null;
   aoEditar: () => void;
@@ -25,7 +29,7 @@ type Props = {
   aoSalvar: (novoTexto: string) => void;
 };
 
-export function ItemDaTarefa({ texto, editando, falha, aoEditar, aoCancelar, aoSalvar }: Props) {
+export function ItemDaTarefa({ texto, editando, desabilitado, falha, aoEditar, aoCancelar, aoSalvar }: Props) {
   const botaoEditar = useRef<HTMLButtonElement>(null);
   const estavaEditando = useRef(false);
 
@@ -59,6 +63,7 @@ export function ItemDaTarefa({ texto, editando, falha, aoEditar, aoCancelar, aoS
                   variant="ghost"
                   size="icon"
                   onClick={aoEditar}
+                  disabled={desabilitado}
                   aria-label={`Corrigir “${texto}”`}
                   className="size-11 shrink-0 text-muted-foreground"
                 >
