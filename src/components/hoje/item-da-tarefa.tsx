@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,12 +28,16 @@ type Props = {
   aoEditar: () => void;
   aoCancelar: () => void;
   aoSalvar: (novoTexto: string) => void;
-  /** Protótipo da #13: tira a tarefa da lista, com a opção de desfazer por alguns segundos. */
+  /** Tira a tarefa da lista, com a opção de desfazer por alguns segundos. */
   aoRemover: () => void;
-  /** Mensagem de uma remoção que o servidor recusou: a tarefa voltou para o mesmo lugar. */
-  avisoDeRemocao?: string | null;
-  /** Identifica o botão Remover desta linha, para a lista mover o foco depois de uma remoção. */
+  /** Mensagem de uma remoção ou marcação que o servidor recusou: a tarefa voltou para onde estava. */
+  aviso?: string | null;
+  /** Identifica os botões desta linha, para a lista mover o foco depois de remover ou marcar. */
   idDaTarefa: string;
+  /** Protótipo da #14: a tarefa está feita (vai para baixo das pendentes, atenuada). */
+  feita: boolean;
+  /** Protótipo da #14: marca ou desmarca a tarefa (o mesmo gesto). */
+  aoAlternar: () => void;
 };
 
 export function ItemDaTarefa({
@@ -44,8 +49,10 @@ export function ItemDaTarefa({
   aoCancelar,
   aoSalvar,
   aoRemover,
-  avisoDeRemocao,
+  aviso,
   idDaTarefa,
+  feita,
+  aoAlternar,
 }: Props) {
   const botaoEditar = useRef<HTMLButtonElement>(null);
   const estavaEditando = useRef(false);
@@ -68,8 +75,26 @@ export function ItemDaTarefa({
         />
       ) : (
         <>
-          {/* Uma tarefa de 200 caracteres sem espaço quebra a linha em vez de vazar no celular. */}
-          <span className="min-w-0 flex-1 wrap-break-word">{texto}</span>
+          {/* A caixa é o único elemento em primária na linha quando a tarefa está feita (o "check" do DS).
+              Ela tem 20px, mas a área de toque vai a 44px pelo after: do componente. Sem texto próprio:
+              o texto do item continua sendo só o da tarefa (os testes da #11 e #12 leem o item inteiro). */}
+          <span className="-ml-3 flex size-11 shrink-0 items-center justify-center">
+            <Checkbox
+              checked={feita}
+              onCheckedChange={aoAlternar}
+              disabled={desabilitado}
+              data-concluir={idDaTarefa}
+              aria-label={`Marcar “${texto}” como feita`}
+              className="size-5 rounded-md border-muted-foreground/60 after:-inset-3"
+            />
+          </span>
+          {/* Uma tarefa de 200 caracteres sem espaço quebra a linha em vez de vazar no celular.
+              Feita: atenuada e riscada, sem animação (AC-14.3). */}
+          <span
+            className={cn("min-w-0 flex-1 wrap-break-word", feita && "text-muted-foreground line-through")}
+          >
+            {texto}
+          </span>
           {/* Ícone sem texto: o texto do item continua sendo só o da tarefa (leitores de tela e os testes da #11
               leem o item inteiro). O nome vem do aria-label e o Tooltip explica o ícone, como pede o DS. */}
           <Tooltip>
@@ -110,9 +135,9 @@ export function ItemDaTarefa({
             />
             <TooltipContent>Remover</TooltipContent>
           </Tooltip>
-          {avisoDeRemocao ? (
+          {aviso ? (
             <p role="alert" className="basis-full pb-1 text-sm text-destructive">
-              {avisoDeRemocao}
+              {aviso}
             </p>
           ) : null}
         </>
