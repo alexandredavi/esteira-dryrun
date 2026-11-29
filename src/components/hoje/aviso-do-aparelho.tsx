@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 /**
@@ -15,6 +16,11 @@ export function AvisoDoAparelho() {
           Ela fica guardada só neste aparelho e neste navegador. Em outro navegador, você começa uma lista nova.
         </p>
         <p>Se você limpar os dados do navegador, a lista é apagada.</p>
+        <p>
+          <Link href="/privacidade" className="text-foreground underline underline-offset-4">
+            Como o Pauta trata seus dados
+          </Link>
+        </p>
       </AlertDescription>
     </Alert>
   );
