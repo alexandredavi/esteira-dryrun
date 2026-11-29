@@ -1,0 +1,1 @@
+ALTER TABLE "tarefas" ADD COLUMN "feita_em" timestamp with time zone;

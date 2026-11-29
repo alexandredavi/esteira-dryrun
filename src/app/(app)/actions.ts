@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { cookies } from "next/headers";
 import { getDb } from "@/db";
-import { anotarTarefa, corrigirTarefa, ehIdDeAparelho, removerTarefa } from "@/lib/domain/tarefas";
+import { anotarTarefa, corrigirTarefa, ehIdDeAparelho, marcarTarefa, removerTarefa } from "@/lib/domain/tarefas";
 import { ERRO_TAREFA_NAO_ENCONTRADA } from "@/lib/domain/texto-da-tarefa";
 import type { Tarefa } from "@/lib/types/tarefa";
 import { COOKIE_DO_APARELHO } from "./aparelho";
@@ -62,7 +62,27 @@ export async function corrigir(id: string, texto: string): Promise<ResultadoDeCo
   return { ok: true, tarefa: resultado.valor };
 }
 
-export type ResultadoDeRemover = { ok: true } | { ok: false; erro: string };
+export type ResultadoDeMarcar = { ok: true; tarefa: Tarefa } | { ok: false; erro: string };
+
+/** Marca ou desmarca uma tarefa deste aparelho. Sem cookie válido, não cria aparelho nem cookie. */
+export async function marcar(id: string, feita: boolean): Promise<ResultadoDeMarcar> {
+  const atual = (await cookies()).get(COOKIE_DO_APARELHO)?.value;
+  if (!ehIdDeAparelho(atual)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  let resultado;
+  try {
+    resultado = await marcarTarefa(await getDb(), atual, id, feita, new Date());
+  } catch (erro) {
+    console.error("Falha ao marcar tarefa:", erro instanceof Error ? erro.message : erro);
+    return { ok: false, erro: "Não deu para marcar agora. Tente de novo." };
+  }
+  if (!resultado.ok) return resultado;
+
+  refresh();
+  return { ok: true, tarefa: resultado.valor };
+}
+
+export type ResultadoDeRemover ={ ok: true } | { ok: false; erro: string };
 
 /** Remove uma tarefa deste aparelho. Sem cookie válido, não cria aparelho nem cookie. */
 export async function remover(id: string): Promise<ResultadoDeRemover> {

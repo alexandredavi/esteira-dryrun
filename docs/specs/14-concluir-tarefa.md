@@ -2,7 +2,7 @@
 issue: 14
 epic: 6
 slug: concluir-tarefa
-status: spec
+status: dev
 ---
 
 # #14 — Marcar e desmarcar uma tarefa como feita

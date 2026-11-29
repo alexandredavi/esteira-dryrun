@@ -1,7 +1,8 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { criarDbDeTeste } from "@/db/testing";
 import { aparelhos, tarefas } from "@/db/schema";
-import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje, removerTarefa } from "./tarefas";
+import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje, marcarTarefa, removerTarefa } from "./tarefas";
 import {
   ERRO_CORRECAO_VAZIA,
   ERRO_TAREFA_LONGA,
@@ -113,7 +114,10 @@ describe("corrigirTarefa", () => {
     const db = await criarDbDeTeste();
     const original = await anotada(db, APARELHO, "Ligar pro contador");
     const r = await corrigirTarefa(db, APARELHO, original.id, "  Ligar para o contador ");
-    expect(r).toEqual({ ok: true, valor: { id: original.id, texto: "Ligar para o contador", criadaEm: original.criadaEm } });
+    expect(r).toEqual({
+      ok: true,
+      valor: { id: original.id, texto: "Ligar para o contador", criadaEm: original.criadaEm, feitaEm: null },
+    });
   });
 
   it("a tarefa corrigida continua na mesma posição da lista", async () => {
@@ -216,5 +220,84 @@ describe("removerTarefa", () => {
     await expect(removerTarefa(db, "nao-e-uuid", "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f")).rejects.toThrow(
       "Aparelho inválido.",
     );
+  });
+});
+
+describe("marcarTarefa", () => {
+  const AGORA = new Date("2026-11-26T16:00:00Z");
+  const DEPOIS = new Date("2026-11-26T17:00:00Z");
+  const INEXISTENTE = "9b1c3d4e-2f5a-4b6c-8d7e-0a1b2c3d4e5f";
+
+  async function tresTarefas() {
+    const db = await criarDbDeTeste();
+    const a = await anotarTarefa(db, APARELHO, "Pagar boleto", new Date("2026-11-26T12:00:00Z"));
+    const b = await anotarTarefa(db, APARELHO, "Revisar a apresentação", new Date("2026-11-26T13:00:00Z"));
+    const c = await anotarTarefa(db, APARELHO, "Ligar para a farmácia", new Date("2026-11-26T14:00:00Z"));
+    if (!a.ok || !b.ok || !c.ok) throw new Error("preparo falhou");
+    return { db, a: a.valor, b: b.valor, c: c.valor };
+  }
+
+  it("grava feitaEm e devolve a tarefa com o mesmo texto e criadaEm", async () => {
+    const { db, a } = await tresTarefas();
+    const r = await marcarTarefa(db, APARELHO, a.id, true, AGORA);
+    expect(r).toEqual({
+      ok: true,
+      valor: { id: a.id, texto: "Pagar boleto", criadaEm: a.criadaEm, feitaEm: "2026-11-26T16:00:00.000Z" },
+    });
+  });
+
+  it("marcar de novo mantém o instante original", async () => {
+    const { db, a } = await tresTarefas();
+    await marcarTarefa(db, APARELHO, a.id, true, AGORA);
+    const r = await marcarTarefa(db, APARELHO, a.id, true, DEPOIS);
+    expect(r).toMatchObject({ ok: true, valor: { feitaEm: "2026-11-26T16:00:00.000Z" } });
+  });
+
+  it("as feitas vêm depois das pendentes, cada grupo por criadaEm", async () => {
+    const { db, a, b, c } = await tresTarefas();
+    await marcarTarefa(db, APARELHO, a.id, true, AGORA);
+    await marcarTarefa(db, APARELHO, b.id, true, DEPOIS);
+    const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
+    expect(lista.map((t) => t.texto)).toEqual([c.texto, a.texto, b.texto]);
+  });
+
+  it("desmarcar zera feitaEm e a tarefa volta ao lugar por criadaEm", async () => {
+    const { db, a, b, c } = await tresTarefas();
+    await marcarTarefa(db, APARELHO, a.id, true, AGORA);
+    const r = await marcarTarefa(db, APARELHO, a.id, false, DEPOIS);
+    expect(r).toMatchObject({ ok: true, valor: { feitaEm: null } });
+    const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
+    expect(lista.map((t) => t.texto)).toEqual([a.texto, b.texto, c.texto]);
+  });
+
+  it("id inexistente, que não é UUID ou removido devolve erro sem lançar", async () => {
+    const { db, a } = await tresTarefas();
+    const esperado = { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+    expect(await marcarTarefa(db, APARELHO, INEXISTENTE, true, AGORA)).toEqual(esperado);
+    expect(await marcarTarefa(db, APARELHO, "nao-e-uuid", true, AGORA)).toEqual(esperado);
+    await removerTarefa(db, APARELHO, a.id);
+    expect(await marcarTarefa(db, APARELHO, a.id, true, AGORA)).toEqual(esperado);
+  });
+
+  it("tarefa de outro aparelho não é alterada", async () => {
+    const { db } = await tresTarefas();
+    const doOutro = await anotarTarefa(db, OUTRO_APARELHO, "Do outro", new Date("2026-11-26T12:00:00Z"));
+    if (!doOutro.ok) throw new Error("preparo falhou");
+    const r = await marcarTarefa(db, APARELHO, doOutro.valor.id, true, AGORA);
+    expect(r).toEqual({ ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA });
+    const [linha] = await db.select().from(tarefas).where(eq(tarefas.id, doOutro.valor.id));
+    expect(linha.feitaEm).toBeNull();
+  });
+
+  it("aparelho inválido lança", async () => {
+    const { db, a } = await tresTarefas();
+    await expect(marcarTarefa(db, "nao-e-uuid", a.id, true, AGORA)).rejects.toThrow("Aparelho inválido.");
+  });
+
+  it("corrigir uma tarefa feita não zera feitaEm", async () => {
+    const { db, a } = await tresTarefas();
+    await marcarTarefa(db, APARELHO, a.id, true, AGORA);
+    const r = await corrigirTarefa(db, APARELHO, a.id, "Pagar o boleto da luz");
+    expect(r).toMatchObject({ ok: true, valor: { texto: "Pagar o boleto da luz", feitaEm: "2026-11-26T16:00:00.000Z" } });
   });
 });

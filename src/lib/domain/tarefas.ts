@@ -19,15 +19,23 @@ export function ehIdDeAparelho(valor: string | null | undefined): valor is strin
   return typeof valor === "string" && UUID.test(valor);
 }
 
-/** Tarefas de hoje do aparelho, na ordem em que foram anotadas. Sem aparelho, `[]` sem tocar no banco. */
+/**
+ * Tarefas de hoje do aparelho: as pendentes primeiro, depois as feitas (#14), cada grupo na ordem em que foram
+ * anotadas. Sem aparelho, `[]` sem tocar no banco.
+ */
 export async function listarTarefasDeHoje(db: Db, aparelhoId: string | null, agora: Date): Promise<Tarefa[]> {
   if (!ehIdDeAparelho(aparelhoId)) return [];
   const linhas = await db
-    .select({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm })
+    .select({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm, feitaEm: tarefas.feitaEm })
     .from(tarefas)
     .where(and(eq(tarefas.aparelhoId, aparelhoId), eq(tarefas.dia, diaDeHoje(agora))))
-    .orderBy(asc(tarefas.criadaEm), asc(tarefas.id));
-  return linhas.map((linha) => ({ id: linha.id, texto: linha.texto, criadaEm: linha.criadaEm.toISOString() }));
+    .orderBy(sql`${tarefas.feitaEm} is not null`, asc(tarefas.criadaEm), asc(tarefas.id));
+  return linhas.map((linha) => ({
+    id: linha.id,
+    texto: linha.texto,
+    criadaEm: linha.criadaEm.toISOString(),
+    feitaEm: linha.feitaEm ? linha.feitaEm.toISOString() : null,
+  }));
 }
 
 type LinhaCriada = { id: string; texto: string; criada_em: string };
@@ -52,7 +60,7 @@ export async function anotarTarefa(db: Db, aparelhoId: string, texto: string, ag
   `);
   const [linha] = (resultado as unknown as { rows: LinhaCriada[] }).rows;
   if (!linha) throw new Error("A tarefa não voltou do banco.");
-  return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criada_em } };
+  return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criada_em, feitaEm: null } };
 }
 
 /**
@@ -77,9 +85,42 @@ export async function corrigirTarefa(
     .update(tarefas)
     .set({ texto: normalizado.valor })
     .where(and(eq(tarefas.id, tarefaId), eq(tarefas.aparelhoId, aparelhoId)))
-    .returning({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm });
+    .returning({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm, feitaEm: tarefas.feitaEm });
   if (!linha) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
-  return { ok: true, valor: { id: linha.id, texto: linha.texto, criadaEm: linha.criadaEm.toISOString() } };
+  return { ok: true, valor: paraTarefa(linha) };
+}
+
+function paraTarefa(linha: { id: string; texto: string; criadaEm: Date; feitaEm: Date | null }): Tarefa {
+  return {
+    id: linha.id,
+    texto: linha.texto,
+    criadaEm: linha.criadaEm.toISOString(),
+    feitaEm: linha.feitaEm ? linha.feitaEm.toISOString() : null,
+  };
+}
+
+/**
+ * Marca ou desmarca uma tarefa como feita (#14). Recebe o estado desejado (idempotente) e grava num único UPDATE
+ * com `aparelho_id` no WHERE, sem leitura antes e sem transação. Marcar de novo mantém o instante original.
+ */
+export async function marcarTarefa(
+  db: Db,
+  aparelhoId: string,
+  tarefaId: string,
+  feita: boolean,
+  agora: Date,
+): Promise<Resultado<Tarefa>> {
+  if (!ehIdDeAparelho(aparelhoId)) throw new Error("Aparelho inválido.");
+  // Id que não é UUID nunca casa com nada (e o Postgres lançaria ao converter).
+  if (!ehIdDeAparelho(tarefaId)) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+
+  const [linha] = await db
+    .update(tarefas)
+    .set({ feitaEm: feita ? sql`coalesce(${tarefas.feitaEm}, ${agora.toISOString()}::timestamptz)` : null })
+    .where(and(eq(tarefas.id, tarefaId), eq(tarefas.aparelhoId, aparelhoId)))
+    .returning({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm, feitaEm: tarefas.feitaEm });
+  if (!linha) return { ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA };
+  return { ok: true, valor: paraTarefa(linha) };
 }
 
 /**

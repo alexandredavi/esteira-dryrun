@@ -20,6 +20,8 @@ export const tarefas = pgTable(
     texto: text("texto").notNull(),
     dia: date("dia", { mode: "string" }).notNull(),
     criadaEm: timestamp("criada_em", { withTimezone: true }).notNull().defaultNow(),
+    /** Instante da marcação como feita (#14). Nulo = pendente. */
+    feitaEm: timestamp("feita_em", { withTimezone: true }),
   },
   (t) => [
     index("tarefas_aparelho_dia_idx").on(t.aparelhoId, t.dia, t.criadaEm),
