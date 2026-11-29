@@ -9,33 +9,23 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { anotar, type ResultadoDeAnotar } from "@/app/(app)/actions";
 import {
-  CONTADOR_A_PARTIR_DE,
-  ERRO_AO_ANOTAR,
-  ESPERA_DA_SIMULACAO_MS,
-  LIMITE_DE_CARACTERES,
-  MENSAGEM_DO_LIMITE,
-} from "@/lib/mocks/anotar-em-sequencia";
+  ERRO_TAREFA_VAZIA,
+  normalizarTexto,
+  TAMANHO_MAXIMO_DA_TAREFA,
+} from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
 
-/**
- * Protótipo da #11: `memoria` anota só nesta aba e `falha` simula o servidor recusando.
- * Sem `simulacao`, a lista usa a action real (#8).
- */
-export type Simulacao = "memoria" | "falha";
+/** O contador aparece só perto do limite, para o campo ficar calmo no uso normal. */
+const CONTADOR_A_PARTIR_DE = 170;
+
+/** Mensagem da action rejeitada (rede caiu, servidor fora do ar). */
+const ERRO_DE_CONEXAO = "Não deu para anotar agora. Confira a conexão e tente de novo.";
 
 type Erro = { tipo: "limite" | "falha"; mensagem: string };
 
-async function anotarSimulado(simulacao: Simulacao, texto: string): Promise<ResultadoDeAnotar> {
-  await new Promise((resolver) => setTimeout(resolver, ESPERA_DA_SIMULACAO_MS));
-  if (simulacao === "falha") return { ok: false, erro: ERRO_AO_ANOTAR };
-  return { ok: true, tarefa: { id: `simulada-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString() } };
-}
-
-export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
-  const [anotadasNaSimulacao, setAnotadasNaSimulacao] = useState<Tarefa[]>([]);
-  const base = simulacao ? [...tarefas, ...anotadasNaSimulacao] : tarefas;
-  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
+  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<Erro | null>(null);
   const campo = useRef<HTMLInputElement>(null);
@@ -44,32 +34,33 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
   const contadorId = useId();
 
   const tamanho = texto.trim().length;
-  const passouDoLimite = tamanho > LIMITE_DE_CARACTERES;
+  const passouDoLimite = tamanho > TAMANHO_MAXIMO_DA_TAREFA;
   const mostrarContador = tamanho >= CONTADOR_A_PARTIR_DE;
   const descricao = [erro ? erroId : null, mostrarContador ? contadorId : null].filter(Boolean).join(" ") || undefined;
 
   function mudarTexto(valor: string) {
     setTexto(valor);
     // O aviso do limite some quando o texto volta a caber. O de falha fica até a próxima tarefa entrar.
-    if (erro?.tipo === "limite" && valor.trim().length <= LIMITE_DE_CARACTERES) setErro(null);
+    if (erro?.tipo === "limite" && valor.trim().length <= TAMANHO_MAXIMO_DA_TAREFA) setErro(null);
   }
 
   function confirmar(evento: React.FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     // AC-11.1: o foco fica no campo, mesmo quando a pessoa confirma pelo botão.
     campo.current?.focus();
-    const limpo = texto.trim();
+    const normalizado = normalizarTexto(texto);
 
-    // AC-11.3: só espaços não cria tarefa. Sem mensagem: o campo só volta a ficar limpo.
-    if (!limpo) {
-      setTexto("");
+    if (!normalizado.ok) {
+      // AC-11.3: só espaços não cria tarefa. Sem mensagem: o campo só volta a ficar limpo.
+      if (normalizado.erro === ERRO_TAREFA_VAZIA) {
+        setTexto("");
+        return;
+      }
+      // AC-11.5: acima de 200 não entra na lista, nem por um instante. O texto fica no campo para a pessoa cortar.
+      setErro({ tipo: "limite", mensagem: normalizado.erro });
       return;
     }
-    // AC-11.5: acima de 200 não entra na lista, nem por um instante. O texto fica no campo para a pessoa cortar.
-    if (limpo.length > LIMITE_DE_CARACTERES) {
-      setErro({ tipo: "limite", mensagem: MENSAGEM_DO_LIMITE });
-      return;
-    }
+    const limpo = normalizado.valor;
 
     // AC-11.1 e AC-11.4: o campo esvazia na hora e a tarefa entra sem os espaços das pontas.
     setTexto("");
@@ -77,11 +68,14 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
     startTransition(async () => {
       // AC-11.2: a nova tarefa entra no fim da lista.
       adicionarNaHora({ id: `otimista-${crypto.randomUUID()}`, texto: limpo, criadaEm: new Date().toISOString() });
-      const resultado = simulacao ? await anotarSimulado(simulacao, limpo) : await anotar(limpo);
-      if (resultado.ok) {
-        if (simulacao) startTransition(() => setAnotadasNaSimulacao((atuais) => [...atuais, resultado.tarefa]));
-        return;
+      // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
+      let resultado: ResultadoDeAnotar;
+      try {
+        resultado = await anotar(limpo);
+      } catch {
+        resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
+      if (resultado.ok) return;
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -135,7 +129,7 @@ export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulac
                     passouDoLimite ? "text-destructive" : "text-muted-foreground",
                   )}
                 >
-                  {tamanho} de {LIMITE_DE_CARACTERES}
+                  {tamanho} de {TAMANHO_MAXIMO_DA_TAREFA}
                 </p>
               ) : null}
             </div>
