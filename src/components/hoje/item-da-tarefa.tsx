@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Pencil } from "lucide-react";
 import { ERRO_TAREFA_LONGA, normalizarTexto, TAMANHO_MAXIMO_DA_TAREFA } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 
@@ -47,15 +49,25 @@ export function ItemDaTarefa({ texto, editando, falha, aoEditar, aoCancelar, aoS
         <>
           {/* Uma tarefa de 200 caracteres sem espaço quebra a linha em vez de vazar no celular. */}
           <span className="min-w-0 flex-1 wrap-break-word">{texto}</span>
-          <Button
-            ref={botaoEditar}
-            variant="ghost"
-            onClick={aoEditar}
-            aria-label={`Corrigir “${texto}”`}
-            className="h-11 shrink-0 px-3 text-muted-foreground"
-          >
-            Corrigir
-          </Button>
+          {/* Ícone sem texto: o texto do item continua sendo só o da tarefa (leitores de tela e os testes da #11
+              leem o item inteiro). O nome vem do aria-label e o Tooltip explica o ícone, como pede o DS. */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  ref={botaoEditar}
+                  variant="ghost"
+                  size="icon"
+                  onClick={aoEditar}
+                  aria-label={`Corrigir “${texto}”`}
+                  className="size-11 shrink-0 text-muted-foreground"
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+              }
+            />
+            <TooltipContent>Corrigir</TooltipContent>
+          </Tooltip>
         </>
       )}
     </li>
