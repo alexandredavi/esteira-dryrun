@@ -15,6 +15,8 @@ import {
 } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
+import { ERRO_AO_CORRIGIR, ESPERA_DA_SIMULACAO_MS } from "@/lib/mocks/editar-tarefa";
+import { ItemDaTarefa } from "./item-da-tarefa";
 
 /** O contador aparece só perto do limite, para o campo ficar calmo no uso normal. */
 const CONTADOR_A_PARTIR_DE = 170;
@@ -24,8 +26,32 @@ const ERRO_DE_CONEXAO = "Não deu para anotar agora. Confira a conexão e tente 
 
 type Erro = { tipo: "limite" | "falha"; mensagem: string };
 
-export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
-  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+/**
+ * Protótipo da #12. Ainda não há action de editar: a correção vale só nesta aba, em todos os modos.
+ * `memoria` também anota só nesta aba (lista de exemplo ou vazia, sem banco); `falha` faz toda correção falhar.
+ * Sem `simulacao`, a lista e o anotar são os reais (#8 e #11).
+ */
+export type Simulacao = "memoria" | "falha";
+
+type Falha = { id: string; mensagem: string; tentativa: string };
+
+async function anotarEmMemoria(texto: string): Promise<ResultadoDeAnotar> {
+  return { ok: true, tarefa: { id: `memoria-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString() } };
+}
+
+async function corrigirSimulado(simulacao: Simulacao | undefined): Promise<{ ok: true } | { ok: false; erro: string }> {
+  await new Promise((resolver) => setTimeout(resolver, ESPERA_DA_SIMULACAO_MS));
+  return simulacao === "falha" ? { ok: false, erro: ERRO_AO_CORRIGIR } : { ok: true };
+}
+
+export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
+  const [anotadasEmMemoria, setAnotadasEmMemoria] = useState<Tarefa[]>([]);
+  const base = simulacao ? [...tarefas, ...anotadasEmMemoria] : tarefas;
+  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+  // Correções feitas nesta aba, por id da tarefa. A tarefa fica no mesmo lugar da lista (AC-12.1).
+  const [correcoes, setCorrecoes] = useState<Record<string, string>>({});
+  const [editandoId, setEditandoId] = useState<string | null>(null);
+  const [falhaDaCorrecao, setFalhaDaCorrecao] = useState<Falha | null>(null);
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<Erro | null>(null);
   const campo = useRef<HTMLInputElement>(null);
@@ -71,11 +97,15 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeAnotar;
       try {
-        resultado = await anotar(limpo);
+        resultado = simulacao ? await anotarEmMemoria(limpo) : await anotar(limpo);
       } catch {
         resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
-      if (resultado.ok) return;
+      if (resultado.ok) {
+        const anotada = resultado.tarefa;
+        if (simulacao) setAnotadasEmMemoria((atuais) => [...atuais, anotada]);
+        return;
+      }
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -85,6 +115,20 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       } else {
         setErro({ tipo: "falha", mensagem: `Não deu para anotar “${limpo}”. Tente de novo.` });
       }
+    });
+  }
+
+  function corrigir(id: string, anterior: string, novoTexto: string) {
+    // A correção aparece na hora. Se o servidor recusar, o texto anterior volta e a edição reabre
+    // com o que a pessoa tentou, para ela salvar de novo com Enter.
+    setCorrecoes((atuais) => ({ ...atuais, [id]: novoTexto }));
+    setFalhaDaCorrecao(null);
+    setEditandoId(null);
+    void corrigirSimulado(simulacao).then((resultado) => {
+      if (resultado.ok) return;
+      setCorrecoes((atuais) => ({ ...atuais, [id]: anterior }));
+      setFalhaDaCorrecao({ id, mensagem: resultado.erro, tentativa: novoTexto });
+      setEditandoId(id);
     });
   }
 
@@ -144,12 +188,26 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
           <>
             <Separator />
             <ul aria-label="Tarefas de hoje" className="flex flex-col">
-              {lista.map((tarefa) => (
-                <li key={tarefa.id} className="flex min-h-11 items-center border-b py-2 text-base last:border-b-0">
-                  {/* Uma tarefa de 200 caracteres sem espaço quebra a linha em vez de vazar no celular. */}
-                  <span className="min-w-0 wrap-break-word">{tarefa.texto}</span>
-                </li>
-              ))}
+              {lista.map((tarefa) => {
+                const textoAtual = correcoes[tarefa.id] ?? tarefa.texto;
+                return (
+                  <ItemDaTarefa
+                    key={tarefa.id}
+                    texto={textoAtual}
+                    editando={editandoId === tarefa.id}
+                    falha={falhaDaCorrecao?.id === tarefa.id ? falhaDaCorrecao : null}
+                    aoEditar={() => {
+                      setFalhaDaCorrecao(null);
+                      setEditandoId(tarefa.id);
+                    }}
+                    aoCancelar={() => {
+                      setFalhaDaCorrecao(null);
+                      setEditandoId(null);
+                    }}
+                    aoSalvar={(novoTexto) => corrigir(tarefa.id, textoAtual, novoTexto)}
+                  />
+                );
+              })}
             </ul>
           </>
         )}
