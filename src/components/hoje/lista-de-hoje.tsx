@@ -25,8 +25,31 @@ import {
 } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
+import { ATRASO_DA_FALHA_MS } from "@/lib/mocks/progresso-do-dia";
 import { ItemDaTarefa } from "./item-da-tarefa";
+import { ProgressoDoDia } from "./progresso-do-dia";
 
+/**
+ * Protótipo da #15. `memoria` anota, marca, corrige e remove só nesta aba (lista de exemplo ou vazia, sem banco);
+ * `falha` faz isso e, além disso, toda marcação falha e a tarefa volta para onde estava. Só com `simulacao` o
+ * progresso do dia aparece (veja src/lib/mocks/progresso-do-dia.ts). Sem `simulacao`, tudo é real.
+ */
+export type Simulacao = "memoria" | "falha";
+
+async function anotarEmMemoria(texto: string): Promise<ResultadoDeAnotar> {
+  return {
+    ok: true,
+    tarefa: { id: `memoria-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString(), feitaEm: null },
+  };
+}
+
+/** `?estado=erro`: o "servidor" demora um pouco e recusa a marcação. */
+async function marcarComFalha(): Promise<ResultadoDeMarcar> {
+  await new Promise((resolver) => setTimeout(resolver, ATRASO_DA_FALHA_MS));
+  return { ok: false, erro: "" };
+}
+
+const SEM_TAREFAS: Tarefa[] = [];
 const SEM_MARCACOES: Record<string, boolean> = {};
 
 /** Mensagem da marcação que o servidor recusou: a tarefa voltou para onde estava. */
@@ -78,15 +101,23 @@ type Falha = { id: string; mensagem: string; tentativa: string };
 
 const SEM_CORRECOES: Record<string, string> = {};
 
-export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
-  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
+  // Protótipo da #15: nos estados de preview, o que a pessoa faz fica só nesta aba.
+  const [anotadasEmMemoria, setAnotadasEmMemoria] = useState<Tarefa[]>(SEM_TAREFAS);
+  const [removidasEmMemoria, setRemovidasEmMemoria] = useState<string[]>(SEM_ITENS);
+  const [correcoesEmMemoria, setCorrecoesEmMemoria] = useState<Record<string, string>>(SEM_CORRECOES);
+  const [marcacoesEmMemoria, setMarcacoesEmMemoria] = useState<Record<string, boolean>>(SEM_MARCACOES);
+  const base = simulacao ? [...tarefas, ...anotadasEmMemoria] : tarefas;
+  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
 
   // Remoção (#13): a tarefa fica escondida (por cima da lista do servidor, que ainda a tem durante o prazo)
   // até o servidor confirmar. Desfazer só tira o id das escondidas, sem chamar o servidor.
   const [escondidas, setEscondidas] = useState<string[]>(SEM_ITENS);
   const [avisosDeRemocao, setAvisosDeRemocao] = useState<Record<string, string>>(SEM_CORRECOES);
   const prazos = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const visiveis = lista.filter((tarefa) => !escondidas.includes(tarefa.id));
+  const visiveis = lista.filter(
+    (tarefa) => !escondidas.includes(tarefa.id) && !removidasEmMemoria.includes(tarefa.id),
+  );
 
   // Conclusão (#14): uma tarefa está pendente ou feita. As pendentes vêm primeiro, na ordem em que foram anotadas;
   // as feitas vêm depois, na mesma ordem (AC-14.1). Desmarcar devolve a tarefa ao lugar dela entre as pendentes (AC-14.2).
@@ -99,8 +130,12 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
     }),
   );
   const [avisosDeMarcacao, setAvisosDeMarcacao] = useState<Record<string, string>>(SEM_CORRECOES);
-  const ehFeita = (tarefa: Tarefa) => marcacoes[tarefa.id] ?? tarefa.feitaEm !== null;
+  const ehFeita = (tarefa: Tarefa) =>
+    marcacoes[tarefa.id] ?? marcacoesEmMemoria[tarefa.id] ?? tarefa.feitaEm !== null;
   const ordenadas = ordenarPorConclusao(visiveis, ehFeita);
+  // Progresso do dia (#15): conta o que está na tela agora, então muda na hora ao marcar, desmarcar, anotar e
+  // remover (a removida some da conta já no prazo de desfazer e volta se a pessoa desfizer).
+  const feitas = visiveis.filter(ehFeita).length;
 
   useEffect(() => {
     const ativos = prazos.current;
@@ -163,11 +198,16 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeAnotar;
       try {
-        resultado = await anotar(limpo);
+        resultado = simulacao ? await anotarEmMemoria(limpo) : await anotar(limpo);
       } catch {
         resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
-      if (resultado.ok) return;
+      if (resultado.ok) {
+        const anotada = resultado.tarefa;
+        // Dentro da transição: a tarefa em memória entra junto com a saída da otimista, sem aparecer duas vezes.
+        if (simulacao) startTransition(() => setAnotadasEmMemoria((atuais) => [...atuais, anotada]));
+        return;
+      }
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -185,6 +225,11 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
     // reabre com o que a pessoa tentou, para ela salvar de novo com Enter.
     setFalhaDaCorrecao(null);
     setEditandoId(null);
+    // Nos estados de preview, as tarefas são de exemplo: a correção fica só nesta aba.
+    if (simulacao) {
+      setCorrecoesEmMemoria((atuais) => ({ ...atuais, [id]: novoTexto }));
+      return;
+    }
     startTransition(async () => {
       corrigirNaHora({ id, texto: novoTexto });
       let resultado: ResultadoDeCorrigir;
@@ -252,6 +297,12 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
     if (prazo !== undefined) clearTimeout(prazo);
     prazos.current.delete(id);
     toast.dismiss(idDoAviso(id));
+    // Nos estados de preview, as tarefas são de exemplo: a remoção fica só nesta aba.
+    if (simulacao) {
+      setRemovidasEmMemoria((atuais) => [...atuais, id]);
+      setEscondidas((atuais) => atuais.filter((escondida) => escondida !== id));
+      return;
+    }
     startTransition(async () => {
       let resultado: ResultadoDeRemover;
       let mensagem = erroAoRemover(textoAtual);
@@ -279,11 +330,17 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeMarcar;
       try {
-        resultado = await marcar(tarefa.id, feita);
+        if (simulacao === "memoria") resultado = { ok: true, tarefa };
+        else if (simulacao === "falha") resultado = await marcarComFalha();
+        else resultado = await marcar(tarefa.id, feita);
       } catch {
         resultado = { ok: false, erro: "" };
       }
-      if (resultado.ok) return;
+      if (resultado.ok) {
+        // Dentro da transição: a marcação em memória entra junto com a saída da otimista, sem piscar.
+        if (simulacao) startTransition(() => setMarcacoesEmMemoria((atuais) => ({ ...atuais, [tarefa.id]: feita })));
+        return;
+      }
       // A otimista cai ao fim da transição e a tarefa volta ao grupo de antes; a mensagem fica na linha.
       setAvisosDeMarcacao((atuais) => ({ ...atuais, [tarefa.id]: erroAoMarcar(textoAtual, feita) }));
       focarCaixaDepois(tarefa.id);
@@ -352,9 +409,10 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
         ) : (
           <>
             <Separator />
+            {simulacao ? <ProgressoDoDia feitas={feitas} total={visiveis.length} /> : null}
             <ul aria-label="Tarefas de hoje" className="flex flex-col">
               {ordenadas.map((tarefa) => {
-                const textoAtual = correcoes[tarefa.id] ?? tarefa.texto;
+                const textoAtual = correcoes[tarefa.id] ?? correcoesEmMemoria[tarefa.id] ?? tarefa.texto;
                 const feita = ehFeita(tarefa);
                 return (
                   <ItemDaTarefa
