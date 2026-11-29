@@ -2,7 +2,7 @@
 issue: 10
 epic: 4
 slug: pagina-privacidade
-status: spec
+status: dev
 ---
 
 # #10 — Consultar como meus dados são tratados
