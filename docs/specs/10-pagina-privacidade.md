@@ -2,7 +2,7 @@
 issue: 10
 epic: 4
 slug: pagina-privacidade
-status: backlog
+status: design
 ---
 
 # #10 — Consultar como meus dados são tratados
@@ -51,9 +51,45 @@ Cenário: Página explica o que é e o que não é coletado
 
 ## Design
 
-<!-- Preenchido por /esteira:prototipo: telas, estados (vazio, carregando, erro), componentes do DS usados, link do preview. -->
+> **Decisão sem consulta:** esta etapa rodou numa sessão aberta por outra sessão, sem ninguém para confirmar o plano. As escolhas abaixo são a recomendação da etapa, para revisão no PR.
 
-_Pendente._
+### Rotas
+- `/privacidade` — página curta de leitura, dentro do shell do app: título, data da última atualização, uma frase de abertura e três seções (o que o Pauta não pede, o que fica guardado, o que o Pauta conta). A única ação principal é "Voltar para hoje", no fim da página.
+- `/` (Hoje) — o aviso "Sua lista fica neste aparelho" ganha o link "Como o Pauta trata seus dados". O cabeçalho do app ganha "Privacidade" na navegação, ao lado de "Hoje".
+
+### Como ver cada critério
+| AC | Onde | Como |
+|---|---|---|
+| AC-10.1 | `/` → `/privacidade` → `/` | Na lista de hoje, clique em "Como o Pauta trata seus dados" (no aviso, abaixo da lista) ou em "Privacidade" no cabeçalho. A página abre em PT-BR. Para voltar, clique em "Voltar para hoje" no fim da página ou em "Hoje" no cabeçalho. |
+| AC-10.2 | `/privacidade` | Leia as seções: "O que o Pauta não pede" diz que nenhum dado pessoal é pedido nem coletado; "O que o Pauta conta" lista os três eventos anônimos por aparelho (primeiro acesso, tarefa criada, tarefa concluída) e diz que o texto das tarefas nunca entra nessas contagens. |
+
+### Estados
+| Estado | URL |
+|---|---|
+| Padrão | `/privacidade` |
+| Vazio | Não se aplica: a página é texto fixo, não tem lista que possa estar vazia. `/privacidade?estado=vazio` mostra o conteúdo normal |
+| Carregando | `/privacidade?estado=carregando` |
+| Erro | `/privacidade?estado=erro` |
+
+### Componentes do DS
+`Alert` (`variant="destructive"` no estado de erro), `buttonVariants` em `Link` ("Voltar para hoje" no padrão e "Tentar de novo" em `secondary`), `Separator`, `Skeleton`. Novos: nenhum componente de UI. Um componente de tela em `src/components/privacidade/conteudo-da-privacidade.tsx`, com o texto da página e os estados carregando e erro. Seções são título e espaçamento, sem `Card` (a página é leitura, não tem unidade para embrulhar).
+
+### Mocks
+`src/lib/mocks/privacidade.ts` — só o seletor `?estado=` (`padrao`, `carregando`, `erro`). O texto da página é conteúdo final, não mock. O /esteira:dev decide se mantém ou remove o seletor.
+
+**Para a spec técnica:**
+- O texto de "O que fica guardado" descreve o que o app faz hoje (#8): o texto das tarefas fica no servidor, ligado ao cookie anônimo `pauta_aparelho`, criado no primeiro anotar. O aviso da #9 ("Ela fica guardada só neste aparelho e neste navegador") diz outra coisa, e as duas frases precisam concordar.
+- Os três eventos anônimos ainda não existem no app (a ferramenta de métricas é dependência do PRD). A página descreve o que o PRD promete.
+- `src/app/(app)/error.tsx` vale para o grupo inteiro e diz "Não deu para abrir sua lista." Um erro real em `/privacidade` mostraria esse texto. Avaliar um `error.tsx` próprio da rota.
+
+### Autocrítica visual
+Capturas de `/`, `/privacidade` e `/privacidade?estado=vazio|carregando|erro`, em desktop e celular, em duas rodadas.
+- Estado de erro — `/privacidade?estado=erro` — o "Tentar de novo" ficou dentro do `AlertDescription`, que sublinha todo `<a>`: virou um link vermelho sem forma de botão e com espaço sobrando → saiu da descrição e virou `Button secondary` de 44px (rodada 2).
+- Texto — `/privacidade` — as descrições dos eventos começavam em minúscula ("quando o Pauta abre…") e liam como fragmento → viraram frases completas ("Uma tarefa foi anotada. O texto dela não vai junto.").
+- G1–G9, G12–G17: nenhum encontrado. Sem card, sem grade de três, sem hero, sem KPI; uma ação principal por estado; nenhum ícone, emoji, exclamação ou dado de mentira (a única data é a da atualização da página).
+- G10 (Inter) — mantido: escolha do DS aprovado, com motivo (leitura no celular, acentos, números tabulares) e alternativa registrada no README do DS.
+- G11 — mantido: o título usa `text-3xl` (30px) e o corpo `text-base` (16px), um pouco abaixo do dobro que o guia pede. É a escala do DS aprovado e a mesma da tela Hoje; mudar só aqui quebraria a consistência. Fica para o DS decidir.
+- Assinatura: o README do DS não define um elemento de assinatura, então não há o que aplicar nestas telas.
 
 ## Técnica
 

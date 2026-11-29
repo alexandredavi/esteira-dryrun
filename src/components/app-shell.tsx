@@ -1,6 +1,9 @@
 import Link from "next/link";
 
-const ROTAS = [{ href: "/", rotulo: "Hoje" }] as const;
+const ROTAS = [
+  { href: "/", rotulo: "Hoje" },
+  { href: "/privacidade", rotulo: "Privacidade" },
+] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
