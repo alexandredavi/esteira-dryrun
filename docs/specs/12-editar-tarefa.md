@@ -2,7 +2,7 @@
 issue: 12
 epic: 5
 slug: editar-tarefa
-status: design
+status: spec
 ---
 
 # #12 — Corrigir o texto de uma tarefa
@@ -102,6 +102,66 @@ Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carr
 
 ## Técnica
 
-<!-- Preenchido por /esteira:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
+### Visão geral
+Corrigir o texto é a primeira **escrita sobre uma tarefa que já existe**. O banco não muda: `tarefas.texto` já tem o check de 1 a 200 caracteres. Entram uma função de domínio, `corrigirTarefa`, que troca o texto num único `UPDATE` restrito ao aparelho dono da tarefa, e a server action `corrigir(id, texto)`. A tela (`lista-de-hoje.tsx` e `item-da-tarefa.tsx`, já prototipados) passa a chamar a action em vez de simular, mostra a correção na hora e a desfaz se o servidor recusar. A regra do texto é a mesma da #11 (`normalizarTexto`). O seletor `?estado=` e os mocks do protótipo saem. Sem tabela nova e sem migração.
 
-_Pendente._
+### Modelo de dados
+| Tabela | Coluna | Tipo | Regras |
+|---|---|---|---|
+| `tarefas` (existente) | `texto` | `text` | Sem mudança de schema. O check `tarefas_texto_tamanho` (`char_length(texto) between 1 and 200`) da #8 é a última defesa do CAP-2 (AC-12.3) |
+| `tarefas` (existente) | `id`, `aparelho_id`, `dia`, `criada_em` | — | Sem mudança. A correção **não toca** em `criada_em` nem em `dia`, então a tarefa fica no mesmo lugar da lista (AC-12.1) |
+| `aparelhos` (existente) | — | — | Sem mudança |
+
+Sem migração nesta story.
+
+### Regras de negócio
+- `corrigirTarefa(db, aparelhoId, tarefaId, texto)` em `src/lib/domain/tarefas.ts` — normaliza o texto com `normalizarTexto`; texto vazio devolve `ERRO_CORRECAO_VAZIA` ("Escreva o novo texto ou cancele.") e acima de 200 devolve `ERRO_TAREFA_LONGA`, sem alterar nada. Válido, faz **um único `UPDATE tarefas SET texto = … WHERE id = … AND aparelho_id = … RETURNING …`** (sem transação) e devolve a tarefa com o texto novo, com o mesmo `id` e `criadaEm`. Se nenhuma linha casar (id inexistente, de outro aparelho ou não UUID), devolve `{ ok: false, erro: ERRO_TAREFA_NAO_ENCONTRADA }` ("Não encontramos essa tarefa."), sem lançar. Aparelho inválido lança, como em `anotarTarefa`. (AC-12.1, AC-12.3)
+- `listarTarefasDeHoje(db, aparelhoId, agora)` em `src/lib/domain/tarefas.ts` — sem mudança: ordena por `criada_em, id`; como a correção não muda `criada_em`, a tarefa corrigida continua na mesma posição depois de recarregar. (AC-12.1)
+- `normalizarTexto(texto)` em `src/lib/domain/texto-da-tarefa.ts` (pura) — sem mudança; a tela a usa para validar antes de salvar e `corrigirTarefa` a usa no servidor. (AC-12.3)
+- Constantes `ERRO_CORRECAO_VAZIA` e `ERRO_TAREFA_NAO_ENCONTRADA` em `src/lib/domain/texto-da-tarefa.ts` — a mensagem de vazio hoje é local de `item-da-tarefa.tsx`; sobe para o módulo puro para a tela e o servidor terem uma fonte só. (AC-12.3)
+- Comportamento da linha em `src/components/hoje/item-da-tarefa.tsx` (tela, não domínio) — Cancelar e Esc fecham a edição sem chamar o servidor e a tarefa fica com o texto de antes; confirmar sem mudança também fecha sem chamar o servidor. (AC-12.2)
+
+### Contratos
+- **Leitura:** sem mudança. `src/app/(app)/page.tsx` volta ao formato da #11 (sem `searchParams`): `ListaDeHojeDoAparelho`, dentro do `<Suspense>`, chama `listarTarefasDeHoje(await getDb(), aparelhoId, new Date())` e passa `tarefas` para `ListaDeHoje`.
+- **Server action** `corrigir(id, texto)` em `src/app/(app)/actions.ts` → `{ ok: true, tarefa } | { ok: false, erro }` (tipo `ResultadoDeCorrigir`). Lê o cookie do aparelho; **sem cookie válido não cria aparelho nem cookie** e devolve "Não encontramos essa tarefa.". Chama `corrigirTarefa`, converte o `Resultado`, pega a falha do banco com `try/catch` (log sem o texto da pessoa) e termina com `refresh()`. Erros: "Escreva o novo texto ou cancele." · "A tarefa pode ter até 200 caracteres." · "Não encontramos essa tarefa." · "Não deu para salvar a correção. Tente de novo." (falha do banco).
+- **Tela:** `ListaDeHoje({ tarefas })` perde a prop `simulacao`. Ao salvar na linha, a tela valida com `normalizarTexto`, mostra o texto novo na hora (`useOptimistic` por id, a tarefa não muda de posição) e chama `corrigir` em `startTransition`, dentro de `try/catch`. Falha (`{ ok: false }` ou rejeição): o texto anterior volta, a edição **reabre com o que a pessoa tentou** (cursor no fim) e aparece a mensagem na linha (`role="alert"`). A rejeição (rede) usa "Não deu para salvar a correção. Confira a conexão e tente de novo.".
+- O botão Corrigir fica `disabled` enquanto o id da tarefa é `otimista-…` (o anotar ainda não voltou do servidor).
+
+### Troca dos mocks
+| Mock do protótipo | Vira |
+|---|---|
+| `lerEstadoDePreview` e `?estado=` (`padrao`, `vazio`, `carregando`, `erro`) | Removidos. A página não lê `searchParams` |
+| `?estado=padrao` (lista de exemplo com "Ligar pro contador"), `TAREFAS_DE_EXEMPLO` | Removidos. O teste anota "Ligar pro contador" pela UI |
+| `?estado=carregando` | Fallback do `<Suspense>` (`ListaCarregando`) |
+| `?estado=erro`, `ERRO_AO_CORRIGIR`, `ESPERA_DA_SIMULACAO_MS`, `corrigirSimulado` | A falha real: a action devolve `{ ok: false, erro }` ou é rejeitada; a mensagem vem da action ou da constante de conexão da tela |
+| Prop `simulacao`, `anotarEmMemoria`, `anotadasEmMemoria` e o estado local `correcoes` | Removidos. A tela sempre chama `anotar` e `corrigir`; a correção otimista usa `useOptimistic` |
+| `ERRO_CORRECAO_VAZIA` local em `item-da-tarefa.tsx` | Importado de `src/lib/domain/texto-da-tarefa.ts` |
+| `src/lib/mocks/editar-tarefa.ts` | Apagado |
+
+### Estados reais
+| Estado | Como aparece com dados reais |
+|---|---|
+| Vazio | Sem tarefas, "Nada para hoje ainda. Anote a primeira tarefa." (#8); não há o que corrigir. Texto de correção vazio: a edição fica aberta com "Escreva o novo texto ou cancele." |
+| Carregando | Fallback do `<Suspense>`: `ListaCarregando` (#8). A correção não tem carregando próprio: o texto novo aparece na hora |
+| Erro | Abrir a lista: `src/app/(app)/error.tsx` (#8), sem mudança. Corrigir: mensagem da action na linha (`role="alert"`) com o texto anterior de volta; action rejeitada: mensagem de conexão, com a lista de pé |
+
+### Plano de testes
+| AC | Teste de aceite (`e2e/12-editar-tarefa.spec.ts`) | Como preparar o "Dado" | Unidade (Vitest) |
+|---|---|---|---|
+| AC-12.1 | `AC-12.1 — Corrige o texto`: anota "Ligar pro contador" e "Revisar a proposta"; clica em "Corrigir “Ligar pro contador”", preenche "Ligar para o contador", aperta Enter; os `listitem` têm `toHaveText(["Ligar para o contador", "Revisar a proposta"])`; recarrega e a ordem e o texto continuam | A tarefa é anotada pela UI no próprio teste; banco zerado antes de cada teste | `describe("corrigirTarefa")`: troca o texto e devolve o mesmo `id` e `criadaEm`; `listarTarefasDeHoje` mantém a posição; texto novo sai sem espaços nas pontas |
+| AC-12.2 | `AC-12.2 — Cancela a edição`: anota "Ligar para o contador"; abre Corrigir, digita outro texto e clica em Cancelar (e, em seguida, repete e aperta Esc); o item continua "Ligar para o contador"; recarrega e continua | Tarefa anotada pela UI | — (Cancelar é só da tela; a ausência de chamada ao servidor é coberta pelo recarregar do aceite) |
+| AC-12.3 | `AC-12.3 — Não aceita texto vazio`: anota "Ligar para o contador"; abre Corrigir, apaga tudo (e repete só com espaços) e aperta Enter; vê o `role="alert"` "Escreva o novo texto ou cancele.", a edição continua aberta; Cancelar mostra "Ligar para o contador"; recarrega e continua | Tarefa anotada pela UI | `describe("corrigirTarefa")`: vazio e só espaços → `ERRO_CORRECAO_VAZIA`, texto intacto; 201 caracteres → `ERRO_TAREFA_LONGA`, texto intacto; 200 aceito |
+
+Testes extras, sem ID de AC, no mesmo arquivo: `corrigir com a conexão caída não derruba a lista` (anota, `page.route` aborta os `POST`, corrige; o texto antigo volta, a edição reabre com o texto tentado e aparece a mensagem de conexão) e `o Corrigir fica desabilitado enquanto a tarefa ainda está sendo anotada`, quando der para observar. Unidade extra em `describe("corrigirTarefa")`: id inexistente, id não UUID e **tarefa de outro aparelho** → `ERRO_TAREFA_NAO_ENCONTRADA` sem alterar a tarefa do outro; aparelho inválido lança. Nenhum teste usa `page.clock`: nenhum AC depende de tempo.
+
+### Decisões e riscos
+- **Um `UPDATE` único com `aparelho_id` no `WHERE`** — a posse da tarefa é checada na própria escrita, sem leitura antes e sem transação (o Neon via HTTP não tem `db.transaction()`). Um aparelho nunca altera tarefa de outro, mesmo conhecendo o id. Vira padrão em `docs/arquitetura.md`.
+- **A mensagem de vazio na correção é "Escreva o novo texto ou cancele."** — o `ERRO_TAREFA_VAZIA` da #8 fala em "anotar". `corrigirTarefa` troca a mensagem, e a tela e o servidor leem a mesma constante.
+- **Vazio mantém a edição aberta, com mensagem** — segue o protótipo aprovado; fechar em silêncio pareceria que a tarefa foi apagada ou salva (escolha do protótipo, não do piloto).
+- **Confirmar sem mudar nada fecha a edição sem chamar o servidor** — segue o protótipo.
+- **O Corrigir fica desabilitado enquanto a tarefa é `otimista-…` (escolha do piloto)** — esse id não existe no banco e a correção não teria para onde ir; a janela é de uma ida e volta ao servidor; alternativa: deixar corrigir e esperar o id real, o que exigiria enfileirar a correção atrás do anotar.
+- **Falha da correção reabre a edição da tarefa que falhou, na própria linha (escolha do piloto)** — basta para o uso normal; se a pessoa já abriu outra edição, a dela fecha, como no protótipo; alternativa: mensagem fora da linha, sem fechar a outra edição, o que pede um segundo canal de aviso na lista.
+- **Correção de tarefa de dia anterior não é bloqueada no servidor (escolha do piloto)** — a lista de hoje só mostra tarefas de hoje e `corrigirTarefa` não filtra por `dia`, para não recusar uma correção feita perto da virada do dia; alternativa: exigir `dia = diaDeHoje(agora)`, que recusaria a tarefa que a pessoa estava editando à meia-noite.
+- **Duas abas editando a mesma tarefa** — vale a última gravação; sem controle de versão, aceitável para uma lista pessoal de um aparelho.
+- **Seletor `?estado=` e mocks removidos** — como nas #9, #10 e #11: os estados reais são cobertos pelos testes e o seletor em produção esconderia a lista real.
+- **Sem dependência de outras stories** — usa só `tarefas` e `aparelhos` da #8 e o módulo `texto-da-tarefa.ts` da #11.
