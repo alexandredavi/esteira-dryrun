@@ -4,12 +4,7 @@ Os padrões em vigor no código deste produto. A spec técnica (`/esteira:spec`)
 
 Uma story que faz a mesma coisa de um jeito diferente cria dois padrões. Se o jeito novo for melhor, a spec troca a linha aqui e diz o que muda no código antigo.
 
-> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas.
->
-> **Ainda não instalado neste repo** (as regras abaixo são seguidas pelo código, mas a máquina ainda não as barra):
-> - A regra de lint `esteira-arch/camadas`: o `eslint.config.mjs` só tem a `esteira-ds`.
-> - A rastreabilidade de regras (função citada na spec → `describe` no `.test.ts`): o `scripts/esteira/traceability.mjs` deste repo só confere AC → teste de aceite.
-> - A checagem de migrações aditivas: não existe `scripts/esteira/migracoes.mjs`.
+> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas. Desde o dev da #11, as três checagens de máquina citadas abaixo estão instaladas e rodam no CI (`.github/workflows/ci.yml`): a regra de lint `esteira-arch/camadas` (`eslint-rules/esteira-arch.mjs`), a rastreabilidade de regras (`scripts/esteira/traceability.mjs`) e a checagem de migrações aditivas (`scripts/esteira/migracoes.mjs`).
 
 ## Camadas (impostas pelo lint: `esteira-arch/camadas`)
 
