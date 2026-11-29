@@ -4,7 +4,12 @@ Os padrões em vigor no código deste produto. A spec técnica (`/esteira:spec`)
 
 Uma story que faz a mesma coisa de um jeito diferente cria dois padrões. Se o jeito novo for melhor, a spec troca a linha aqui e diz o que muda no código antigo.
 
-> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas. **Neste repo, a regra `esteira-arch/camadas` ainda não está no `eslint.config.mjs`** (só a `esteira-ds`): as camadas abaixo são seguidas pelo código, mas ainda não barradas pelo lint.
+> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas.
+>
+> **Ainda não instalado neste repo** (as regras abaixo são seguidas pelo código, mas a máquina ainda não as barra):
+> - A regra de lint `esteira-arch/camadas`: o `eslint.config.mjs` só tem a `esteira-ds`.
+> - A rastreabilidade de regras (função citada na spec → `describe` no `.test.ts`): o `scripts/esteira/traceability.mjs` deste repo só confere AC → teste de aceite.
+> - A checagem de migrações aditivas: não existe `scripts/esteira/migracoes.mjs`.
 
 ## Camadas (impostas pelo lint: `esteira-arch/camadas`)
 
@@ -29,7 +34,7 @@ Uma story que faz a mesma coisa de um jeito diferente cria dois padrões. Se o j
 
 | Padrão | Como é | Exemplo | Desde |
 |---|---|---|---|
-| Resultado do domínio | Validação devolve `Resultado<T>` = `{ ok: true; valor } \| { ok: false; erro: string }`, com a mensagem pronta para a tela; só erro inesperado (aparelho inválido, banco) lança exceção | `src/lib/domain/tarefas.ts` | #8 |
+| Resultado do domínio | Validação devolve `Resultado<T>` = `{ ok: true; valor } \| { ok: false; erro: string }`, com a mensagem pronta para a tela; só erro inesperado (aparelho inválido, banco) lança exceção. O tipo mora no módulo puro, para a tela também poder usá-lo | `src/lib/domain/texto-da-tarefa.ts` (tipo), `src/lib/domain/tarefas.ts` (uso) | #8 (tipo movido na #11) |
 | Regra pura usada pela tela | Regra de validação que a tela também precisa fica num módulo de domínio **sem** `drizzle-orm` nem `@/db`, importado pelo domínio e pelo client component. Uma fonte só para a regra e a mensagem | `src/lib/domain/texto-da-tarefa.ts` | #11 |
 | Contrato da action | `{ ok: true, <recurso> } \| { ok: false, erro }`. A action converte o `Resultado<T>` do domínio, pega a falha do banco com `try/catch`, registra no log **sem o texto da pessoa** e devolve uma mensagem genérica ("Não deu para … agora. Tente de novo.") | `src/app/(app)/actions.ts` | #8 |
 | Atualizar a tela depois de escrever | `refresh()` de `next/cache` no fim da action (não `revalidatePath`) | `src/app/(app)/actions.ts` | #8 |
