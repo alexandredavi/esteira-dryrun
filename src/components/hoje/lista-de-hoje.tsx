@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useId, useOptimistic, useRef, useState } from "react";
+import { startTransition, useEffect, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,51 @@ import {
 } from "@/lib/domain/texto-da-tarefa";
 import { cn } from "@/lib/utils";
 import type { Tarefa } from "@/lib/types/tarefa";
+import { CHAVE_DAS_REMOVIDAS, erroAoRemover, PRAZO_PARA_DESFAZER_MS } from "@/lib/mocks/remover-tarefa";
 import { ItemDaTarefa } from "./item-da-tarefa";
+
+/**
+ * Protótipo da #13. Ainda não há action de remover: a remoção vale só nesta aba, em todos os modos.
+ * `memoria` anota e corrige só nesta aba (lista de exemplo ou vazia, sem banco); `falha` faz isso e, além disso,
+ * toda remoção falha quando o prazo de desfazer acaba. Sem `simulacao`, anotar e corrigir são os reais (#11, #12).
+ */
+export type Simulacao = "memoria" | "falha";
+
+// As remoções definitivas ficam no sessionStorage da aba: recarregar a página não traz a tarefa de volta (AC-13.3).
+const EVENTO_DAS_REMOVIDAS = "pauta-removidas";
+
+function lerRemovidas(): string {
+  try {
+    return window.sessionStorage.getItem(CHAVE_DAS_REMOVIDAS) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+
+function guardarRemovida(id: string) {
+  try {
+    const atuais = JSON.parse(lerRemovidas()) as string[];
+    window.sessionStorage.setItem(CHAVE_DAS_REMOVIDAS, JSON.stringify([...atuais, id]));
+  } catch {
+    // Sem sessionStorage (aba privada bloqueada), a remoção vale até recarregar.
+  }
+  window.dispatchEvent(new Event(EVENTO_DAS_REMOVIDAS));
+}
+
+function assinarRemovidas(avisar: () => void) {
+  window.addEventListener(EVENTO_DAS_REMOVIDAS, avisar);
+  return () => window.removeEventListener(EVENTO_DAS_REMOVIDAS, avisar);
+}
+
+async function anotarEmMemoria(texto: string): Promise<ResultadoDeAnotar> {
+  return { ok: true, tarefa: { id: `memoria-${crypto.randomUUID()}`, texto, criadaEm: new Date().toISOString() } };
+}
+
+const SEM_ITENS: string[] = [];
+
+function idDoAviso(idDaTarefa: string) {
+  return `remocao-${idDaTarefa}`;
+}
 
 /** O contador aparece só perto do limite, para o campo ficar calmo no uso normal. */
 const CONTADOR_A_PARTIR_DE = 170;
@@ -31,9 +76,26 @@ const ERRO_DE_CONEXAO_AO_CORRIGIR = "Não deu para salvar a correção. Confira 
 type Falha = { id: string; mensagem: string; tentativa: string };
 
 const SEM_CORRECOES: Record<string, string> = {};
+const SEM_TAREFAS: Tarefa[] = [];
 
-export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
-  const [lista, adicionarNaHora] = useOptimistic(tarefas, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+export function ListaDeHoje({ tarefas, simulacao }: { tarefas: Tarefa[]; simulacao?: Simulacao }) {
+  const [anotadasEmMemoria, setAnotadasEmMemoria] = useState<Tarefa[]>(SEM_TAREFAS);
+  const base = simulacao ? [...tarefas, ...anotadasEmMemoria] : tarefas;
+  const [lista, adicionarNaHora] = useOptimistic(base, (atual: Tarefa[], nova: Tarefa) => [...atual, nova]);
+  const [correcoesEmMemoria, setCorrecoesEmMemoria] = useState<Record<string, string>>(SEM_CORRECOES);
+
+  // Remoção (#13): a tarefa some na hora e fica "pendente" pelo prazo de desfazer. Depois, vira definitiva.
+  const [pendentes, setPendentes] = useState<string[]>(SEM_ITENS);
+  const [avisosDeRemocao, setAvisosDeRemocao] = useState<Record<string, string>>(SEM_CORRECOES);
+  const prazos = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const removidasGuardadas = useSyncExternalStore(assinarRemovidas, lerRemovidas, () => "[]");
+  const removidas = useMemo(() => new Set(JSON.parse(removidasGuardadas) as string[]), [removidasGuardadas]);
+  const visiveis = lista.filter((tarefa) => !pendentes.includes(tarefa.id) && !removidas.has(tarefa.id));
+
+  useEffect(() => {
+    const ativos = prazos.current;
+    return () => ativos.forEach((prazo) => clearTimeout(prazo));
+  }, []);
   // Correções mostradas na hora, por id da tarefa. A tarefa fica no mesmo lugar da lista (AC-12.1).
   const [correcoes, corrigirNaHora] = useOptimistic(
     SEM_CORRECOES,
@@ -86,11 +148,16 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       // Uma action rejeitada (rede caiu) é tratada como a falha da action, sem subir para o error.tsx.
       let resultado: ResultadoDeAnotar;
       try {
-        resultado = await anotar(limpo);
+        resultado = simulacao ? await anotarEmMemoria(limpo) : await anotar(limpo);
       } catch {
         resultado = { ok: false, erro: ERRO_DE_CONEXAO };
       }
-      if (resultado.ok) return;
+      if (resultado.ok) {
+        const anotada = resultado.tarefa;
+        // Dentro da transição: a tarefa em memória entra junto com a saída da otimista, sem aparecer duas vezes.
+        if (simulacao) startTransition(() => setAnotadasEmMemoria((atuais) => [...atuais, anotada]));
+        return;
+      }
       // Quem anota em sequência já pode estar digitando a próxima. O texto que falhou só volta
       // para o campo se ele estiver vazio; senão, a mensagem diz qual tarefa não entrou.
       const campoVazio = (campo.current?.value ?? "").trim() === "";
@@ -108,6 +175,11 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
     // reabre com o que a pessoa tentou, para ela salvar de novo com Enter.
     setFalhaDaCorrecao(null);
     setEditandoId(null);
+    // Nos estados de preview, as tarefas são de exemplo: a correção fica só nesta aba.
+    if (simulacao) {
+      setCorrecoesEmMemoria((atuais) => ({ ...atuais, [id]: novoTexto }));
+      return;
+    }
     startTransition(async () => {
       corrigirNaHora({ id, texto: novoTexto });
       let resultado: ResultadoDeCorrigir;
@@ -120,6 +192,67 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
       setFalhaDaCorrecao({ id, mensagem: resultado.erro, tentativa: novoTexto });
       setEditandoId(id);
     });
+  }
+
+  /** Depois que a lista renderiza de novo, põe o foco no botão Remover de uma tarefa (ou no campo, se não houver). */
+  function focarDepois(idDaTarefa: string | null) {
+    requestAnimationFrame(() => {
+      const botao = idDaTarefa
+        ? document.querySelector<HTMLButtonElement>(`[data-remover="${CSS.escape(idDaTarefa)}"]`)
+        : null;
+      (botao ?? campo.current)?.focus();
+    });
+  }
+
+  function remover(tarefa: Tarefa, textoAtual: string) {
+    // AC-13.1: a tarefa some na hora e o aviso oferece o desfazer. O foco vai para a tarefa seguinte
+    // (ou a anterior), para dar para remover outra pelo teclado; sem nenhuma, vai para o campo (AC-13.4).
+    const indice = visiveis.findIndex((item) => item.id === tarefa.id);
+    const vizinha = visiveis[indice + 1] ?? visiveis[indice - 1] ?? null;
+    setPendentes((atuais) => [...atuais, tarefa.id]);
+    setAvisosDeRemocao((atuais) => Object.fromEntries(Object.entries(atuais).filter(([id]) => id !== tarefa.id)));
+    focarDepois(vizinha?.id ?? null);
+
+    prazos.current.set(
+      tarefa.id,
+      setTimeout(() => tornarDefinitiva(tarefa.id, textoAtual), PRAZO_PARA_DESFAZER_MS),
+    );
+    toast(`“${textoAtual}” saiu da lista.`, {
+      id: idDoAviso(tarefa.id),
+      // O prazo é o do setTimeout acima: o aviso do Sonner pausa com o mouse em cima e não pode esticar o prazo.
+      duration: Infinity,
+      action: { label: "Desfazer", onClick: () => desfazer(tarefa.id) },
+      // Arrastar o aviso para fora é aceitar a remoção: ela vira definitiva na hora.
+      onDismiss: () => {
+        if (prazos.current.has(tarefa.id)) tornarDefinitiva(tarefa.id, textoAtual);
+      },
+    });
+  }
+
+  function desfazer(id: string) {
+    // AC-13.2: a tarefa volta para o mesmo lugar, porque a lista nunca deixou de tê-la; ela só estava escondida.
+    const prazo = prazos.current.get(id);
+    if (prazo === undefined) return;
+    clearTimeout(prazo);
+    prazos.current.delete(id);
+    setPendentes((atuais) => atuais.filter((pendente) => pendente !== id));
+    toast.dismiss(idDoAviso(id));
+    focarDepois(id);
+  }
+
+  function tornarDefinitiva(id: string, textoAtual: string) {
+    // AC-13.3: acabou o prazo. O aviso some e a remoção fica guardada nesta aba.
+    const prazo = prazos.current.get(id);
+    if (prazo !== undefined) clearTimeout(prazo);
+    prazos.current.delete(id);
+    toast.dismiss(idDoAviso(id));
+    if (simulacao === "falha") {
+      // `?estado=erro`: o servidor recusou. A tarefa volta para o mesmo lugar com o motivo embaixo.
+      setAvisosDeRemocao((atuais) => ({ ...atuais, [id]: erroAoRemover(textoAtual) }));
+    } else {
+      guardarRemovida(id);
+    }
+    setPendentes((atuais) => atuais.filter((pendente) => pendente !== id));
   }
 
   return (
@@ -170,7 +303,7 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
           ) : null}
         </div>
 
-        {lista.length === 0 ? (
+        {visiveis.length === 0 ? (
           <p className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
             Nada para hoje ainda. Anote a primeira tarefa.
           </p>
@@ -178,11 +311,14 @@ export function ListaDeHoje({ tarefas }: { tarefas: Tarefa[] }) {
           <>
             <Separator />
             <ul aria-label="Tarefas de hoje" className="flex flex-col">
-              {lista.map((tarefa) => {
-                const textoAtual = correcoes[tarefa.id] ?? tarefa.texto;
+              {visiveis.map((tarefa) => {
+                const textoAtual = correcoes[tarefa.id] ?? correcoesEmMemoria[tarefa.id] ?? tarefa.texto;
                 return (
                   <ItemDaTarefa
                     key={tarefa.id}
+                    idDaTarefa={tarefa.id}
+                    aoRemover={() => remover(tarefa, textoAtual)}
+                    avisoDeRemocao={avisosDeRemocao[tarefa.id] ?? null}
                     texto={textoAtual}
                     editando={editandoId === tarefa.id}
                     desabilitado={tarefa.id.startsWith("otimista-")}

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import {
   ERRO_CORRECAO_VAZIA,
   ERRO_TAREFA_LONGA,
@@ -27,9 +27,26 @@ type Props = {
   aoEditar: () => void;
   aoCancelar: () => void;
   aoSalvar: (novoTexto: string) => void;
+  /** Protótipo da #13: tira a tarefa da lista, com a opção de desfazer por alguns segundos. */
+  aoRemover: () => void;
+  /** Mensagem de uma remoção que o servidor recusou: a tarefa voltou para o mesmo lugar. */
+  avisoDeRemocao?: string | null;
+  /** Identifica o botão Remover desta linha, para a lista mover o foco depois de uma remoção. */
+  idDaTarefa: string;
 };
 
-export function ItemDaTarefa({ texto, editando, desabilitado, falha, aoEditar, aoCancelar, aoSalvar }: Props) {
+export function ItemDaTarefa({
+  texto,
+  editando,
+  desabilitado,
+  falha,
+  aoEditar,
+  aoCancelar,
+  aoSalvar,
+  aoRemover,
+  avisoDeRemocao,
+  idDaTarefa,
+}: Props) {
   const botaoEditar = useRef<HTMLButtonElement>(null);
   const estavaEditando = useRef(false);
 
@@ -40,7 +57,7 @@ export function ItemDaTarefa({ texto, editando, desabilitado, falha, aoEditar, a
   }, [editando]);
 
   return (
-    <li className="flex min-h-11 items-center gap-2 border-b py-2 text-base last:border-b-0">
+    <li className="flex min-h-11 flex-wrap items-center gap-x-2 border-b py-2 text-base last:border-b-0">
       {editando ? (
         <FormularioDeCorrecao
           textoAtual={texto}
@@ -73,6 +90,31 @@ export function ItemDaTarefa({ texto, editando, desabilitado, falha, aoEditar, a
             />
             <TooltipContent>Corrigir</TooltipContent>
           </Tooltip>
+          {/* Remover fica neutro como o lápis: a cor de destaque é só do Anotar. Não pede confirmação:
+              o desfazer do aviso cobre o engano (o DS prefere desfazer a Dialog). */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={aoRemover}
+                  disabled={desabilitado}
+                  data-remover={idDaTarefa}
+                  aria-label={`Remover “${texto}”`}
+                  className="-ml-2 size-11 shrink-0 text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              }
+            />
+            <TooltipContent>Remover</TooltipContent>
+          </Tooltip>
+          {avisoDeRemocao ? (
+            <p role="alert" className="basis-full pb-1 text-sm text-destructive">
+              {avisoDeRemocao}
+            </p>
+          ) : null}
         </>
       )}
     </li>
