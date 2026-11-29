@@ -2,7 +2,7 @@
 issue: 10
 epic: 4
 slug: pagina-privacidade
-status: design
+status: spec
 ---
 
 # #10 — Consultar como meus dados são tratados
@@ -93,6 +93,63 @@ Capturas de `/`, `/privacidade` e `/privacidade?estado=vazio|carregando|erro`, e
 
 ## Técnica
 
-<!-- Preenchido por /esteira:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
+> **Decisão sem consulta:** esta etapa rodou numa sessão aberta por outra sessão, sem ninguém para responder perguntas. Cada escolha está registrada em "Decisões e riscos", para revisão no PR.
 
-_Pendente._
+### Visão geral
+A story é de conteúdo. A página `/privacidade` e os dois caminhos até ela (link no aviso da lista e "Privacidade" no cabeçalho) já estão na `main` desde o protótipo. Para ela existir de verdade, só falta tirar o seletor de preview `?estado=` e o mock, para a página virar estática (pré-renderizada inteira no build, sem `<Suspense>` e sem ler `searchParams`), e dar à rota um `error.tsx` próprio, para um erro em `/privacidade` não mostrar o texto "Não deu para abrir sua lista." do grupo. Não há tabela, coluna, regra de domínio nem server action nova.
+
+### Modelo de dados
+| Tabela | Coluna | Tipo | Regras |
+|---|---|---|---|
+| `aparelhos` (existente) | — | — | Sem mudança. É o "código aleatório" que a página descreve: UUID no cookie `pauta_aparelho`, sem dado pessoal |
+| `tarefas` (existente) | — | — | Sem mudança. É "o texto das suas tarefas" que a página diz que fica guardado, ligado a `aparelho_id` |
+
+Sem migração nesta story. Nenhuma tabela de eventos: as métricas ainda não existem no app (ver Decisões).
+
+### Regras de negócio
+Nenhuma função de domínio nova. O texto da página é conteúdo fixo da UI (`src/components/privacidade/conteudo-da-privacidade.tsx`), não uma regra. Ele precisa continuar verdadeiro em relação ao que o código faz hoje:
+- "Nenhum dado pessoal é pedido nem coletado" (AC-10.2): nenhuma tela pede nome, e-mail, telefone, senha ou localização, e o schema só tem `aparelhos` (UUID + data) e `tarefas` (texto + dia).
+- "O que fica guardado" (AC-10.2): `anotarTarefa(db, aparelhoId, texto, agora)` em `src/lib/domain/tarefas.ts` grava o texto ligado ao aparelho; o cookie `pauta_aparelho` (httpOnly, do próprio domínio) nasce no primeiro `anotar`, como a página diz.
+- "O texto das tarefas nunca entra nessas contagens" e "só eventos anônimos por aparelho" (AC-10.2): hoje não há nenhuma contagem. Quem implementar as métricas tem que seguir esta página (ver Decisões).
+
+### Contratos
+- **Leitura:** nenhuma. `src/app/(app)/privacidade/page.tsx` vira um server component sem `await`: cabeçalho (`h1` "Privacidade" e "Atualizada em 28/11/2026"), `<ConteudoDaPrivacidade />`, `Separator` e o link "Voltar para hoje" (`href="/"`). Não recebe `searchParams`. O build deve listar `/privacidade` como `○ (Static)`.
+- **Server action:** nenhuma.
+- **Erro da rota:** novo `src/app/(app)/privacidade/error.tsx` (client), com a assinatura do `error.tsx` que já existe no grupo (`{ error, retry }`, `retry` estável desde o Next 16.3). Mostra o `Alert` destrutivo do protótipo ("Não deu para abrir esta página." / "Tente de novo em instantes. Sua lista de hoje continua como estava.") com um `Button variant="secondary"` "Tentar de novo" que chama `retry()`, fora do `AlertDescription` (lá dentro o shadcn sublinha links e quebra a forma de botão). Abaixo, o link "Voltar para hoje".
+- **Navegação (AC-10.1):** links com nomes acessíveis estáveis, que o teste usa: "Como o Pauta trata seus dados" (no aviso `role="note"` "Sua lista fica neste aparelho"), "Privacidade" e "Hoje" (navegação "Principal" do `AppShell`) e "Voltar para hoje" (na página).
+- **Estrutura do conteúdo (AC-10.2):** cada seção é `<section aria-labelledby>`, ou seja, uma `region` com o nome do título: "O que o Pauta não pede", "O que fica guardado", "O que o Pauta conta". Os eventos ficam num `<dl>`: "Primeiro acesso", "Tarefa criada", "Tarefa concluída".
+- **Idioma:** `<html lang="pt-BR">` vem do `src/app/layout.tsx` (sem mudança) e o `metadata.title` da página é "Privacidade · Pauta".
+
+### Troca dos mocks
+| Mock do protótipo | Vira |
+|---|---|
+| `lerEstadoDaPrivacidade` e `?estado=` (`padrao`, `carregando`, `erro`) | Removidos. A página não lê `searchParams` e não tem `<Suspense>` |
+| `src/lib/mocks/privacidade.ts` | Apagado, com a pasta `src/lib/mocks/` (fica vazia) |
+| `PrivacidadeCarregando` (`?estado=carregando`) | Removido. A página é estática e chega pronta no HTML; não há estado carregando |
+| `PrivacidadeComErro` (`?estado=erro`) | Vira o conteúdo do `src/app/(app)/privacidade/error.tsx`, com `retry()` no lugar do link para `/privacidade` |
+| `ConteudoDaPrivacidade`, `AppShell` com "Privacidade", link no `AvisoDoAparelho` | Ficam como estão: são UI real, não mock |
+
+### Estados reais
+| Estado | Como aparece com dados reais |
+|---|---|
+| Vazio | Não se aplica: a página é texto fixo, não depende de dado |
+| Carregando | Não há: a página é pré-renderizada no build e sai inteira no HTML. Na navegação a partir da `/`, o Next já busca a página antes, pelo prefetch do `Link` |
+| Erro | `src/app/(app)/privacidade/error.tsx`: `Alert` destrutivo "Não deu para abrir esta página." com "Tentar de novo" (`retry()`) e "Voltar para hoje" |
+
+### Plano de testes
+| AC | Teste de aceite (`e2e/10-pagina-privacidade.spec.ts`) | Como preparar o "Dado" | Unidade (Vitest) |
+|---|---|---|---|
+| AC-10.1 | `AC-10.1 — Acessa a privacidade a partir da lista`: abre `/` e vê o `h1` "Hoje"; dentro de `getByRole("note", { name: "Sua lista fica neste aparelho" })`, clica no link "Como o Pauta trata seus dados"; espera a URL `/privacidade`, o `h1` "Privacidade" e `html[lang="pt-BR"]`; clica em "Voltar para hoje" e vê de novo a URL `/` e o `h1` "Hoje". Repete a ida pelo link "Privacidade" da navegação "Principal" e a volta por "Hoje" | Contexto novo, banco zerado. Abrir `/` já é "estar na lista de hoje" | — (navegação e texto fixos, cobertos pelo aceite) |
+| AC-10.2 | `AC-10.2 — Página explica o que é e o que não é coletado`: abre `/privacidade`; na `region` "O que o Pauta não pede" vê "Nenhum dado pessoal é pedido nem coletado"; na `region` "O que o Pauta conta" vê "eventos anônimos por aparelho", os três termos "Primeiro acesso", "Tarefa criada", "Tarefa concluída" e "O texto das tarefas nunca entra nessas contagens". Para conferir que a página diz a verdade, anota "Renovar a CNH" na `/` e confere que o único cookie do contexto é `pauta_aparelho`, do domínio do app | Contexto novo, banco zerado. Anotar pela UI para gerar o cookie, sem acesso ao banco | — |
+
+Nenhum AC depende de tempo: o teste não usa `page.clock`. A data "Atualizada em 28/11/2026" é texto fixo e não entra nas asserções.
+
+### Decisões e riscos
+- **Sem mudança no banco** — a página descreve o que a #8 já grava; nenhum AC pede dado novo.
+- **Página estática, sem seletor de estado** — com o mock fora, a página não tem dado em tempo de execução; ler `searchParams` só para um preview obrigaria o `<Suspense>` e um `?estado=` em produção que esconde o texto real.
+- **`error.tsx` próprio da rota** — o `error.tsx` do grupo `(app)` foi escrito para a lista ("Não deu para abrir sua lista." + o aviso do aparelho) e apareceria em `/privacidade`. Um arquivo pequeno resolve. Ele não tem teste de aceite: não há como provocar o erro numa página estática sem mexer no código.
+- **Aviso da #9 diverge do armazenamento real (não muda nesta story)** — o aviso diz "Ela fica guardada só neste aparelho e neste navegador", mas o texto das tarefas fica no servidor, ligado ao cookie anônimo; o que é verdade é que a lista só **abre** neste navegador. A página de privacidade diz o que o código faz. Mudar o aviso mexe no AC-9.1 (story fechada) e no teste `AC-9.1`, então é decisão de produto: **recomendo uma story nova no backlog** para trocar a frase por algo como "Ela só abre neste aparelho e neste navegador" e ajustar o AC-9.1.
+- **Métricas descritas antes de existirem** — o PRD promete três eventos anônimos por aparelho, mas a ferramenta de métricas é dependência sem story no backlog. A página descreve a promessa ("só três eventos"), o que continua verdadeiro enquanto nada é contado. **Risco:** a story que instrumentar as métricas precisa seguir esta página (sem o texto da tarefa, sem cookie de terceiros) ou atualizá-la no mesmo PR.
+- **Risco de LGPD a revisar** — (1) o texto livre da tarefa pode conter dado pessoal que a própria pessoa digita (ex.: "Ligar para a Dra. Renata"); a página não promete que o texto não tem dado pessoal, só que o Pauta não pede nenhum. (2) A hospedagem (Vercel) registra IP nos logs de acesso; a página não fala disso. Nenhum dos dois é AC desta story; vale uma leitura jurídica antes do lançamento.
+- **Verificação de veracidade no teste do AC-10.2** — além de ler o texto, o teste confere que o único cookie é o `pauta_aparelho`. Se alguém acrescentar um cookie de terceiros, o teste quebra junto com a promessa da página.
+- **Sem dependência de outras stories** — usa só o que a #8 e a #9 já entregaram.
