@@ -7,7 +7,7 @@ status: dev
 
 # #14 — Marcar e desmarcar uma tarefa como feita
 
-> Épico: #6 Concluir e ver o que falta · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #6 Concluir e ver o que falta · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -96,10 +96,10 @@ O erro desta story é o de **gravar a marcação**: a tarefa muda de lugar na ho
 `Checkbox` (novo no projeto, do catálogo do shadcn, via `npx shadcn@4.23.1 add checkbox`: é o controle de "pendente ou feita" e já anuncia o estado para leitores de tela). Na linha ele usa `size-5 rounded-md` (fica redondo), a borda em `muted-foreground/60` quando vazio e a área de toque ampliada para 44px (`after:-inset-3`), como o DS pede para os itens da lista. Continuam `Button` `ghost` com lápis e lixeira, `Tooltip` e `Sonner`, das #12 e #13. Novos componentes próprios: nenhum. Mudam `src/components/hoje/item-da-tarefa.tsx` (a caixa, o texto atenuado e riscado, e a prop `avisoDeRemocao` virou `aviso`, que serve à remoção e à marcação), `src/components/hoje/lista-de-hoje.tsx` (ordem pendentes → feitas, marcar e desmarcar, foco e a prop `simulacao` do protótipo) e `src/app/(app)/page.tsx` (seletor `?estado=`).
 
 ### Mocks
-`src/lib/mocks/concluir-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo (com "Pagar boleto" e "Revisar a apresentação"), a tarefa que já abre feita, a chave do `localStorage`, o atraso da falha simulada e as mensagens de falha. `ListaDeHoje` voltou a ter a prop `simulacao` (`"memoria"` anota, corrige e remove só na aba; `"falha"` faz isso e, além disso, toda marcação falha) e ganhou `feitasIniciais`. A marcação, em `/`, `padrao` e `vazio`, vai para o `localStorage` do navegador (um mapa id → feita), para o AC-14.4 aparecer depois de fechar e abrir. Nada vai para o banco. O /esteira:dev troca por dados reais.
+`src/lib/mocks/concluir-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo (com "Pagar boleto" e "Revisar a apresentação"), a tarefa que já abre feita, a chave do `localStorage`, o atraso da falha simulada e as mensagens de falha. `ListaDeHoje` voltou a ter a prop `simulacao` (`"memoria"` anota, corrige e remove só na aba; `"falha"` faz isso e, além disso, toda marcação falha) e ganhou `feitasIniciais`. A marcação, em `/`, `padrao` e `vazio`, vai para o `localStorage` do navegador (um mapa id → feita), para o AC-14.4 aparecer depois de fechar e abrir. Nada vai para o banco. O /fsf:dev troca por dados reais.
 
 ### Autocrítica visual
-Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro, mais os roteiros "marcar Pagar boleto" e "erro ao marcar"; desktop e celular), sem erro de console nem HTTP.
+Capturas em `.fsf/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro, mais os roteiros "marcar Pagar boleto" e "erro ao marcar"; desktop e celular), sem erro de console nem HTTP.
 - Caixa vazia — a borda `input` padrão do Checkbox ficava quase invisível sobre o card branco (contraste abaixo de 3:1 para controle de interface) e a lista parecia não ter o que marcar → borda em `muted-foreground/60`. A caixa marcada continua na primária.
 - Nenhum clichê G1–G17. Uma ação principal na tela (Anotar, o único `Button` padrão). A primária aparece também nos checks das feitas, que é o uso que o DS reserva para ela ("check de tarefa feita"). Concluir não comemora (princípio "Feito é visível, não barulhento"): sem animação, toast nem contador (o contador é a #15).
 - O roteiro de captura compartilha o `localStorage` entre as capturas da mesma rodada, então a ordem das capturas muda o que aparece marcado. Não afeta quem revisa no preview.

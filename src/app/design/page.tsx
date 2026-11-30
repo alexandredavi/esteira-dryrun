@@ -1,6 +1,6 @@
-// Vitrine do Design System — gerada por /esteira:design-system. Rota: /design
+// Vitrine do Design System — gerada por /fsf:design-system. Rota: /design
 // Mostra os tokens e os componentes do DS nos temas claro e escuro, lado a lado.
-// Só usa tokens semânticos: a regra esteira-ds/no-raw-styles vale aqui também.
+// Só usa tokens semânticos: a regra fsf-ds/no-raw-styles vale aqui também.
 import type { Metadata } from "next";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";

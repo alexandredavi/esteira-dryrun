@@ -1,6 +1,6 @@
 # Design System — Pauta
 
-> Gerado por `/esteira:design-system` em 2026-11-26 a partir do [discovery](../product/discovery.md). Vitrine: rota `/design`. Aprovado quando o PR é mergeado.
+> Gerado por `/fsf:design-system` em 2026-11-26 a partir do [discovery](../product/discovery.md). Vitrine: rota `/design`. Aprovado quando o PR é mergeado.
 
 ## 1. Identidade
 
@@ -120,6 +120,6 @@ Resultado de `contrast.mjs`. Texto: AA 4.5:1. Destrutivo sobre o fundo: 3:1.
 
 ## 7. Regras
 
-- Use só tokens semânticos (`bg-primary`, `text-muted-foreground`, `rounded-lg`). A regra `esteira-ds/no-raw-styles` barra no lint cores da paleta crua, valores arbitrários de cor, espaçamento, fonte e raio, e cor em `style={{}}`.
+- Use só tokens semânticos (`bg-primary`, `text-muted-foreground`, `rounded-lg`). A regra `fsf-ds/no-raw-styles` barra no lint cores da paleta crua, valores arbitrários de cor, espaçamento, fonte e raio, e cor em `style={{}}`.
 - Antes de criar um componente novo, combine os de `src/components/ui`. Se um componente novo for necessário, ele entra em `src/components/` e é justificado na seção Design da spec.
 - Um token novo é uma mudança de DS: entra em `globals.css` (claro e escuro), passa pelo contraste e é documentado aqui.

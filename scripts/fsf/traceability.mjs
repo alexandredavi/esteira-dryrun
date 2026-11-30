@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Rastreabilidade da esteira: todo critério de aceite (AC) de uma story em desenvolvimento precisa de um
+// Rastreabilidade da fábrica: todo critério de aceite (AC) de uma story em desenvolvimento precisa de um
 // teste de aceite com o ID no título, e toda regra de negócio da spec precisa existir onde a spec diz,
-// com teste de unidade. Roda no CI do produto; instalado por /esteira:dev e /esteira:testes (ensure.mjs tests).
+// com teste de unidade. Roda no CI do produto; instalado por /fsf:dev e /fsf:testes (ensure.mjs tests).
 //
-// node scripts/esteira/traceability.mjs [--json]
+// node scripts/fsf/traceability.mjs [--json]
 //
 // - Specs: docs/specs/*.md. ACs: cabeçalhos "#### AC-<issue>.<n> — título". Status no frontmatter.
-// - Exigidas: specs com status "dev" ou "done" (a partir do /esteira:dev). Status inválido é erro.
+// - Exigidas: specs com status "dev" ou "done" (a partir do /fsf:dev). Status inválido é erro.
 // - Testes: e2e/**/*.spec.ts. Contam test("AC-12.1 — …") e test.only(…), fora de comentários.
 //   NÃO contam: test.skip/test.fixme, testes dentro de describe.skip/describe.fixme, e testes que
 //   chamam test.skip()/test.fixme() no corpo.

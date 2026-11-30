@@ -1,8 +1,8 @@
-// Regra de lint da esteira: o Design System é imposto, não sugerido.
+// Regra de lint da fábrica: o Design System é imposto, não sugerido.
 // Barra estilos crus nas classes Tailwind e em style={{}}: o código usa só os tokens semânticos
 // do DS (bg-primary, text-muted-foreground, rounded-lg…). Os primitivos em src/components/ui ficam de fora.
 //
-// Instalado por /esteira:setup em eslint-rules/esteira-ds.mjs e registrado em eslint.config.mjs.
+// Instalado por /fsf:setup em eslint-rules/fsf-ds.mjs e registrado em eslint.config.mjs.
 
 const COLOR_UTILS = "bg|text|border|border-[trblxyse]|ring|ring-offset|outline|fill|stroke|from|via|to|decoration|accent|caret|placeholder|divide|shadow|text-shadow|drop-shadow|inset-shadow|inset-ring";
 const PALETTE = "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
@@ -102,14 +102,14 @@ const rule = {
   },
 };
 
-const plugin = { meta: { name: "esteira-ds" }, rules: { "no-raw-styles": rule } };
+const plugin = { meta: { name: "fsf-ds" }, rules: { "no-raw-styles": rule } };
 
 // Bloco de configuração pronto para o eslint.config.mjs.
-const esteiraDsConfig = {
+const fsfDsConfig = {
   files: ["src/**/*.{ts,tsx}"],
   ignores: ["src/components/ui/**"],
-  plugins: { "esteira-ds": plugin },
-  rules: { "esteira-ds/no-raw-styles": "error" },
+  plugins: { "fsf-ds": plugin },
+  rules: { "fsf-ds/no-raw-styles": "error" },
 };
 
-export default esteiraDsConfig;
+export default fsfDsConfig;

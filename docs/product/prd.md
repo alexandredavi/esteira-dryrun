@@ -1,6 +1,6 @@
 # PRD — Pauta
 
-> Gerado por `/esteira:prd` em 2026-11-26 a partir de [discovery.md](discovery.md). Aprovado quando o PR deste arquivo é mergeado.
+> Gerado por `/fsf:prd` em 2026-11-26 a partir de [discovery.md](discovery.md). Aprovado quando o PR deste arquivo é mergeado.
 
 ## 1. Visão
 
@@ -102,7 +102,7 @@ Esta etapa foi feita sem entrevista (a pessoa pediu para seguir com as recomenda
 | 5 | A lista é vinculada ao aparelho e navegador, sem conta. Onde os dados ficam guardados (só no aparelho ou num servidor com identificador anônimo) é decisão da spec técnica, desde que nenhuma conta seja exigida | Premissa 5 do discovery |
 | 6 | O mercado é o Brasil, em PT-BR | Premissa 4 do discovery |
 
-**Dependências:** uma ferramenta de métricas que aceite eventos anônimos sem cookies de terceiros, para medir os objetivos da seção 2. O app web já está montado (`/esteira:setup`).
+**Dependências:** uma ferramenta de métricas que aceite eventos anônimos sem cookies de terceiros, para medir os objetivos da seção 2. O app web já está montado (`/fsf:setup`).
 
 ## 8. Riscos
 

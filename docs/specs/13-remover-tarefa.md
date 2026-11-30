@@ -7,7 +7,7 @@ status: dev
 
 # #13 — Remover uma tarefa com opção de desfazer
 
-> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -96,10 +96,10 @@ O erro desta story é o de **tornar a remoção definitiva**: a tarefa some e o 
 `Button` (`ghost` + `size="icon"` com o ícone `Trash2` para Remover, o mesmo formato do lápis da #12), `Tooltip` "Remover" (o DS pede Tooltip para ícone sem texto) e `Sonner` (toast) para o aviso com Desfazer, como o DS indica na tabela de componentes. O `Toaster` passa a ficar montado em `src/app/(app)/layout.tsx`, embaixo e no centro (perto do polegar no celular). O botão Desfazer do aviso usa as cores do `secondary` (o padrão do Sonner é um botão escuro que competia com o Anotar). Novos: nenhum. Mudam `src/components/hoje/item-da-tarefa.tsx` (botão Remover e a mensagem de falha), `src/components/hoje/lista-de-hoje.tsx` (remoção, prazo, desfazer, foco e a prop `simulacao` do protótipo), `src/app/(app)/page.tsx` (seletor `?estado=`) e `src/app/(app)/layout.tsx` (`Toaster`).
 
 ### Mocks
-`src/lib/mocks/remover-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo (com "Comprar café" na segunda posição), o prazo de 5 s, a mensagem de falha simulada e a chave do `sessionStorage`. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota, corrige e remove só na aba; `"falha"` faz toda remoção falhar quando o prazo acaba). A remoção, em todos os modos, é um estado local: as tarefas pendentes ficam escondidas pelo prazo, e as definitivas vão para o `sessionStorage` da aba, para o AC-13.3 aparecer ao recarregar. Nada vai para o banco. O /esteira:dev troca por dados reais.
+`src/lib/mocks/remover-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo (com "Comprar café" na segunda posição), o prazo de 5 s, a mensagem de falha simulada e a chave do `sessionStorage`. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota, corrige e remove só na aba; `"falha"` faz toda remoção falhar quando o prazo acaba). A remoção, em todos os modos, é um estado local: as tarefas pendentes ficam escondidas pelo prazo, e as definitivas vão para o `sessionStorage` da aba, para o AC-13.3 aparecer ao recarregar. Nada vai para o banco. O /fsf:dev troca por dados reais.
 
 ### Autocrítica visual
-Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O aviso, o desfazer, o prazo, o foco e a falha só aparecem depois de interagir, então foram conferidos no navegador com o build de produção, no desktop e no celular (375 px): AC-13.1 a 13.4 e o `?estado=erro` passaram.
+Capturas em `.fsf/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O aviso, o desfazer, o prazo, o foco e a falha só aparecem depois de interagir, então foram conferidos no navegador com o build de produção, no desktop e no celular (375 px): AC-13.1 a 13.4 e o `?estado=erro` passaram.
 - Aviso — o botão **Desfazer** saía preto (estilo padrão do Sonner, fora dos tokens) e virava um segundo botão forte na tela, competindo com o Anotar (G8) → passou a usar `secondary` e o raio do DS.
 - `?estado=vazio` — a tarefa anotada em memória aparecia duas vezes por um instante (a otimista e a da memória) → a entrada na memória foi para dentro da transição.
 - Nenhum clichê G1–G17. Uma ação principal na tela (Anotar, a única em `default`). A lixeira é neutra como o lápis, e só fica vermelha no hover, para a lista continuar calma com cinco tarefas (princípio "Uma cor de destaque"). Sem `Dialog` de confirmação: o DS prefere desfazer.

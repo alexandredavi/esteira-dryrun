@@ -7,7 +7,7 @@ status: backlog
 
 # #18 — Voltar depois de dias sem abrir
 
-> Épico: #7 Pendências passam sozinhas para amanhã · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #7 Pendências passam sozinhas para amanhã · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -49,12 +49,12 @@ Cenário: Pendências não se duplicam
 
 ## Design
 
-<!-- Preenchido por /esteira:prototipo: telas, estados (vazio, carregando, erro), componentes do DS usados, link do preview. -->
+<!-- Preenchido por /fsf:prototipo: telas, estados (vazio, carregando, erro), componentes do DS usados, link do preview. -->
 
 _Pendente._
 
 ## Técnica
 
-<!-- Preenchido por /esteira:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
+<!-- Preenchido por /fsf:spec: modelo de dados, contratos, regras, plano de testes, troca dos mocks, decisões. -->
 
 _Pendente._

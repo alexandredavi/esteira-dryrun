@@ -7,7 +7,7 @@ status: dev
 
 # #12 — Corrigir o texto de uma tarefa
 
-> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -84,10 +84,10 @@ Cenário: Não aceita texto vazio
 `Button` (`ghost` + `size="icon"` com o ícone `Pencil` para Corrigir, `ghost` para Cancelar, `secondary` para Salvar), `Input`, `Label` (oculto visualmente, "Corrigir a tarefa “…”"). O botão do lápis tem `aria-label` com o texto da tarefa e um `Tooltip` "Corrigir" (o DS pede Tooltip para ícone sem texto). Perto do limite aparece o mesmo contador da #11 ("183 de 200", `tabular-nums`). Novo: `src/components/hoje/item-da-tarefa.tsx`, a linha da lista com os modos ver e corrigir. Não é um componente de DS: é a combinação de `Button`, `Input` e `Label` separada de `lista-de-hoje.tsx` para o formulário de correção não inchar a lista (175 linhas antes, 233 agora só com o estado das correções). Mudam `src/components/hoje/lista-de-hoje.tsx` (correções, prop `simulacao` do protótipo) e `src/app/(app)/page.tsx` (seletor `?estado=`).
 
 ### Mocks
-`src/lib/mocks/editar-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo, a mensagem de falha simulada e o tempo da simulação. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota e corrige só na aba; `"falha"` faz toda correção falhar). A correção, em todos os modos, é um estado local por id (`correcoes`): nada vai para o banco. A regra do texto (1 a 200, sem espaços nas pontas) vem do módulo puro `src/lib/domain/texto-da-tarefa.ts`, o mesmo do servidor, sem duplicar. O /esteira:dev troca por dados reais.
+`src/lib/mocks/editar-tarefa.ts` — o seletor `?estado=`, as 5 tarefas de exemplo, a mensagem de falha simulada e o tempo da simulação. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota e corrige só na aba; `"falha"` faz toda correção falhar). A correção, em todos os modos, é um estado local por id (`correcoes`): nada vai para o banco. A regra do texto (1 a 200, sem espaços nas pontas) vem do módulo puro `src/lib/domain/texto-da-tarefa.ts`, o mesmo do servidor, sem duplicar. O /fsf:dev troca por dados reais.
 
 ### Autocrítica visual
-Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O modo de edição, a mensagem de vazio e a falha só aparecem depois de interagir, então foram conferidos no navegador com o build de produção, no desktop e no celular (375 px).
+Capturas em `.fsf/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O modo de edição, a mensagem de vazio e a falha só aparecem depois de interagir, então foram conferidos no navegador com o build de produção, no desktop e no celular (375 px).
 - Celular — `/?estado=erro` — a mensagem de falha ficava ao lado de Cancelar e Salvar e quebrava em 3 linhas → as mensagens ganharam uma linha só delas, com os botões embaixo, alinhados à direita.
 - Erro — depois da falha, o texto tentado reabria selecionado, e qualquer tecla o apagava → o cursor vai para o fim.
 - Nenhum clichê G1–G17. Uma ação principal na tela (Anotar, a única em `default`); Salvar fica em `secondary` para não criar um segundo botão primário. Corrigir em `ghost` e `muted-foreground`, para a lista continuar calma com cinco tarefas.
