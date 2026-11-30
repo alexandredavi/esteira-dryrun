@@ -13,6 +13,11 @@ describe("diaDeHoje", () => {
   it("vira o dia à meia-noite de São Paulo", () => {
     expect(diaDeHoje(new Date("2026-11-27T03:00:00Z"))).toBe("2026-11-27");
   });
+
+  it("23h50 e 00h10 do dia seguinte dão dias diferentes", () => {
+    expect(diaDeHoje(new Date("2026-11-28T02:50:00Z"))).toBe("2026-11-27");
+    expect(diaDeHoje(new Date("2026-11-28T03:10:00Z"))).toBe("2026-11-28");
+  });
 });
 
 describe("formatarDataDeHoje", () => {

@@ -1,8 +1,15 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { criarDbDeTeste } from "@/db/testing";
 import { aparelhos, tarefas } from "@/db/schema";
-import { anotarTarefa, corrigirTarefa, listarTarefasDeHoje, marcarTarefa, removerTarefa } from "./tarefas";
+import {
+  anotarTarefa,
+  corrigirTarefa,
+  listarTarefasDeHoje,
+  marcarTarefa,
+  passarPendenciasParaHoje,
+  removerTarefa,
+} from "./tarefas";
 import {
   ERRO_CORRECAO_VAZIA,
   ERRO_TAREFA_LONGA,
@@ -25,10 +32,31 @@ describe("listarTarefasDeHoje", () => {
     expect(await listarTarefasDeHoje(db, APARELHO, HOJE)).toEqual([]);
   });
 
-  it("não mostra tarefa de ontem", async () => {
+  it("não mostra tarefa feita ontem", async () => {
     const db = await criarDbDeTeste();
-    await anotarTarefa(db, APARELHO, "Tarefa de ontem", new Date("2026-11-25T15:00:00Z"));
+    const ontem = new Date("2026-11-25T15:00:00Z");
+    const anotada = await anotarTarefa(db, APARELHO, "Feita ontem", ontem);
+    if (!anotada.ok) throw new Error("não anotou");
+    await marcarTarefa(db, APARELHO, anotada.valor.id, true, ontem);
     expect(await listarTarefasDeHoje(db, APARELHO, HOJE)).toEqual([]);
+  });
+
+  it("traz as pendentes de ontem, na ordem, antes das anotadas hoje", async () => {
+    const db = await criarDbDeTeste();
+    await anotarTarefa(db, APARELHO, "Pagar boleto", new Date("2026-11-25T12:00:00Z"));
+    await anotarTarefa(db, APARELHO, "Revisar a apresentação", new Date("2026-11-25T13:00:00Z"));
+    await anotarTarefa(db, APARELHO, "Ligar para o contador", new Date("2026-11-26T12:00:00Z"));
+
+    const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
+    expect(lista.map((t) => t.texto)).toEqual(["Pagar boleto", "Revisar a apresentação", "Ligar para o contador"]);
+    expect(lista[0].criadaEm).toBe("2026-11-25T12:00:00.000Z");
+  });
+
+  it("a pendente de 23h50 aparece na lista de 00h10 do dia seguinte", async () => {
+    const db = await criarDbDeTeste();
+    await anotarTarefa(db, APARELHO, "Pagar boleto", new Date("2026-11-28T02:50:00Z")); // 23h50 de 27/11 em São Paulo
+    const lista = await listarTarefasDeHoje(db, APARELHO, new Date("2026-11-28T03:10:00Z")); // 00h10 de 28/11
+    expect(lista.map((t) => t.texto)).toEqual(["Pagar boleto"]);
   });
 
   it("devolve só as tarefas do próprio aparelho, na ordem em que foram anotadas", async () => {
@@ -40,6 +68,62 @@ describe("listarTarefasDeHoje", () => {
     const lista = await listarTarefasDeHoje(db, APARELHO, HOJE);
     expect(lista.map((t) => t.texto)).toEqual(["Primeira", "Segunda"]);
     expect(lista[0].criadaEm).toBe("2026-11-26T12:00:00.000Z");
+  });
+});
+
+describe("passarPendenciasParaHoje", () => {
+  it("move as pendentes de dias anteriores para hoje, mantendo criada_em", async () => {
+    const db = await criarDbDeTeste();
+    await anotarTarefa(db, APARELHO, "De anteontem", new Date("2026-11-24T12:00:00Z"));
+    await anotarTarefa(db, APARELHO, "De ontem", new Date("2026-11-25T12:00:00Z"));
+
+    await passarPendenciasParaHoje(db, APARELHO, HOJE);
+
+    const gravadas = await db.select().from(tarefas).orderBy(asc(tarefas.criadaEm));
+    expect(gravadas.map((t) => t.dia)).toEqual(["2026-11-26", "2026-11-26"]);
+    expect(gravadas.map((t) => t.criadaEm.toISOString())).toEqual([
+      "2026-11-24T12:00:00.000Z",
+      "2026-11-25T12:00:00.000Z",
+    ]);
+  });
+
+  it("não passa a feita de ontem e não mexe na feita hoje", async () => {
+    const db = await criarDbDeTeste();
+    const ontem = new Date("2026-11-25T12:00:00Z");
+    const feitaOntem = await anotarTarefa(db, APARELHO, "Comprar café", ontem);
+    const feitaHoje = await anotarTarefa(db, APARELHO, "Pagar boleto", new Date("2026-11-26T12:00:00Z"));
+    if (!feitaOntem.ok || !feitaHoje.ok) throw new Error("não anotou");
+    await marcarTarefa(db, APARELHO, feitaOntem.valor.id, true, ontem);
+    await marcarTarefa(db, APARELHO, feitaHoje.valor.id, true, HOJE);
+
+    await passarPendenciasParaHoje(db, APARELHO, HOJE);
+
+    const [cafe] = await db.select().from(tarefas).where(eq(tarefas.id, feitaOntem.valor.id));
+    expect(cafe.dia).toBe("2026-11-25");
+    expect((await listarTarefasDeHoje(db, APARELHO, HOJE)).map((t) => t.texto)).toEqual(["Pagar boleto"]);
+  });
+
+  it("não move a pendência de outro aparelho", async () => {
+    const db = await criarDbDeTeste();
+    await anotarTarefa(db, OUTRO_APARELHO, "De outro", new Date("2026-11-25T12:00:00Z"));
+    await passarPendenciasParaHoje(db, APARELHO, HOJE);
+    const [gravada] = await db.select().from(tarefas);
+    expect(gravada.dia).toBe("2026-11-25");
+  });
+
+  it("é idempotente", async () => {
+    const db = await criarDbDeTeste();
+    await anotarTarefa(db, APARELHO, "De ontem", new Date("2026-11-25T12:00:00Z"));
+    await passarPendenciasParaHoje(db, APARELHO, HOJE);
+    await passarPendenciasParaHoje(db, APARELHO, HOJE);
+    const gravadas = await db.select().from(tarefas);
+    expect(gravadas).toHaveLength(1);
+    expect(gravadas[0].dia).toBe("2026-11-26");
+  });
+
+  it("lança com aparelho inválido", async () => {
+    const db = await criarDbDeTeste();
+    await expect(passarPendenciasParaHoje(db, "nada", HOJE)).rejects.toThrow("Aparelho inválido.");
   });
 });
 

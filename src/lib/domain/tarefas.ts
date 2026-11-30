@@ -1,5 +1,5 @@
 // Regras da lista de hoje (#8). Recebem o `db` por parâmetro; quem chama passa `getDb()` ou o banco de teste.
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { tarefas } from "@/db/schema";
 import type { Tarefa } from "@/lib/types/tarefa";
@@ -20,11 +20,26 @@ export function ehIdDeAparelho(valor: string | null | undefined): valor is strin
 }
 
 /**
+ * Passa as pendentes de dias anteriores para hoje (#16). Um único UPDATE, sem transação e idempotente: duas abas
+ * ao mesmo tempo dão o mesmo resultado. `criada_em` não muda, então a ordem se mantém (pendência antes das de
+ * hoje). As feitas de dias anteriores ficam com o dia delas e saem da lista.
+ */
+export async function passarPendenciasParaHoje(db: Db, aparelhoId: string, agora: Date): Promise<void> {
+  if (!ehIdDeAparelho(aparelhoId)) throw new Error("Aparelho inválido.");
+  const hoje = diaDeHoje(agora);
+  await db
+    .update(tarefas)
+    .set({ dia: hoje })
+    .where(and(eq(tarefas.aparelhoId, aparelhoId), lt(tarefas.dia, hoje), isNull(tarefas.feitaEm)));
+}
+
+/**
  * Tarefas de hoje do aparelho: as pendentes primeiro, depois as feitas (#14), cada grupo na ordem em que foram
- * anotadas. Sem aparelho, `[]` sem tocar no banco.
+ * anotadas. Antes de ler, as pendentes de dias anteriores passam para hoje (#16). Sem aparelho, `[]` sem tocar no banco.
  */
 export async function listarTarefasDeHoje(db: Db, aparelhoId: string | null, agora: Date): Promise<Tarefa[]> {
   if (!ehIdDeAparelho(aparelhoId)) return [];
+  await passarPendenciasParaHoje(db, aparelhoId, agora);
   const linhas = await db
     .select({ id: tarefas.id, texto: tarefas.texto, criadaEm: tarefas.criadaEm, feitaEm: tarefas.feitaEm })
     .from(tarefas)
