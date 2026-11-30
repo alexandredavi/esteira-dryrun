@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checagem de migrações da esteira: as migrações em ./drizzle são só aditivas.
-// Instalado por /esteira:dev (ensure.mjs tests) em scripts/esteira/migracoes.mjs; roda no CI.
+// Checagem de migrações da fábrica: as migrações em ./drizzle são só aditivas.
+// Instalado por /fsf:dev (ensure.mjs tests) em scripts/fsf/migracoes.mjs; roda no CI.
 //
 // Por quê: o deploy migra antes do build, e um rollback da Vercel volta o código, não o banco.
 // O código anterior precisa continuar funcionando com o banco novo. Por isso falha (exit 1) quando
@@ -11,14 +11,15 @@
 // Índices e restrições podem ser criados e apagados: não perdem dado nem quebram o código anterior.
 //
 // Remoção de verdade (a coluna já não é usada desde uma story anterior) é uma decisão humana:
-// a primeira linha da migração diz `-- esteira: destrutiva — <motivo>`, a spec registra a decisão,
+// a primeira linha da migração diz `-- fsf: destrutiva — <motivo>`, a spec registra a decisão,
 // e o PR mostra a migração para quem aprova o merge. A checagem passa e lista o arquivo.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const MARCA = /^\s*--\s*esteira:\s*destrutiva\s*[—-]\s*\S/i;
+// A marca antiga (`-- esteira: destrutiva`), de antes do nome Fantastic Software Factory, continua valendo.
+const MARCA = /^\s*--\s*(?:fsf|esteira):\s*destrutiva\s*[—-]\s*\S/i;
 
 const REGRAS = [
   { re: /\bDROP\s+TABLE\b/i, motivo: "apaga uma tabela" },
@@ -71,7 +72,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const linhas = [`Migrações (${r.arquivos} em ./drizzle): ${r.ok ? "OK, só aditivas" : "FALHOU"}`];
   for (const f of r.falhas) for (const p of f.problemas) linhas.push(`  ✖ ${f.arquivo}: ${p.motivo} — ${p.comando}`);
   for (const f of r.aprovadas) linhas.push(`  ! ${f.arquivo}: destrutiva aprovada na própria migração (${f.problemas.map((p) => p.motivo).join("; ")})`);
-  if (!r.ok) linhas.push("", "Migração só acrescenta: crie a coluna nova, migre os dados e deixe a remoção para outra story (regra do /esteira:dev).");
+  if (!r.ok) linhas.push("", "Migração só acrescenta: crie a coluna nova, migre os dados e deixe a remoção para outra story (regra do /fsf:dev).");
   console.log(linhas.join("\n"));
   process.exit(r.ok ? 0 : 1);
 }

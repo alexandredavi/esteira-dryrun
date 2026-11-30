@@ -7,7 +7,7 @@ status: dev
 
 # #9 — Saber que a lista fica neste aparelho
 
-> Épico: #4 Lista de hoje, sem conta · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #4 Lista de hoje, sem conta · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -83,7 +83,7 @@ Cenário: Outro navegador começa uma lista nova
 `Alert` (aviso, com `role="note"` e fundo `muted` para ficar discreto e não ser anunciado como urgente por leitores de tela; `variant="destructive"` no estado de erro), `Button`, `Card`, `Input`, `Label`, `Separator`, `Skeleton`. Novos: nenhum componente de UI. Dois componentes de tela em `src/components/hoje/`: `aviso-do-aparelho.tsx` e `lista-com-erro.tsx` (o estado de erro para o preview, com "Tentar de novo").
 
 ### Mocks
-`src/lib/mocks/aparelho.ts` — o seletor `?estado=` e a lista vazia que simula outro navegador. Sem `?estado=`, a página usa os dados reais da #8. No `?estado=vazio`, anotar grava de verdade no aparelho, mas a lista do preview continua vazia. O /esteira:dev decide se mantém ou remove o seletor de estados.
+`src/lib/mocks/aparelho.ts` — o seletor `?estado=` e a lista vazia que simula outro navegador. Sem `?estado=`, a página usa os dados reais da #8. No `?estado=vazio`, anotar grava de verdade no aparelho, mas a lista do preview continua vazia. O /fsf:dev decide se mantém ou remove o seletor de estados.
 
 ## Técnica
 

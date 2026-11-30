@@ -7,7 +7,7 @@ status: dev
 
 # #8 — Abrir na lista de hoje e anotar uma tarefa
 
-> Épico: #4 Lista de hoje, sem conta · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #4 Lista de hoje, sem conta · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -95,7 +95,7 @@ Cenário: A lista continua ao voltar no mesmo navegador
 `Card`, `Input`, `Label` (oculto visualmente, para leitor de tela), `Button`, `Separator`, `Skeleton` (carregando e data), `Alert` destrutivo (erro, com "Tentar de novo" via `buttonVariants`). Novos: nenhum componente de DS. Composições da tela em `src/components/hoje/` (`lista-de-hoje.tsx`, `data-de-hoje.tsx`) e o shell em `src/components/app-shell.tsx`.
 
 ### Mocks
-`src/lib/mocks/tarefas.ts` — simula a lista de hoje guardada neste aparelho e navegador (`localStorage`, chave `pauta:prototipo:tarefas`), com 3 tarefas realistas na primeira visita, e uma lista vazia só em memória para o primeiro acesso. A tela usa o contrato `ListaDeHojeStore` (`subscribe`, `getSnapshot`, `anotar`). O /esteira:dev troca por dados reais.
+`src/lib/mocks/tarefas.ts` — simula a lista de hoje guardada neste aparelho e navegador (`localStorage`, chave `pauta:prototipo:tarefas`), com 3 tarefas realistas na primeira visita, e uma lista vazia só em memória para o primeiro acesso. A tela usa o contrato `ListaDeHojeStore` (`subscribe`, `getSnapshot`, `anotar`). O /fsf:dev troca por dados reais.
 
 ## Técnica
 

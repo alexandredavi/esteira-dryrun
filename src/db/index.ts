@@ -1,8 +1,8 @@
-// Acesso ao banco — instalado pela esteira (/esteira:dev). Um único ponto de entrada: getDb().
+// Acesso ao banco — instalado pela esteira (/fsf:dev). Um único ponto de entrada: getDb().
 //
 // - Com DATABASE_URL (Neon, em preview e produção): Postgres serverless via HTTP.
 // - Sem DATABASE_URL (dev local, testes, CI): PGlite, um Postgres em processo. Em memória por padrão;
-//   PGLITE_DIR=.esteira/pglite guarda os dados entre reinícios do `npm run dev`.
+//   PGLITE_DIR=.fsf/pglite guarda os dados entre reinícios do `npm run dev`.
 //   As migrações de ./drizzle são aplicadas na primeira conexão.
 // - Com E2E=1 (Playwright): SEMPRE PGlite em memória, mesmo que um .env.local traga DATABASE_URL.
 //   O reset dos testes nunca pode alcançar um banco remoto.

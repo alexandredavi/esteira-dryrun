@@ -7,7 +7,7 @@ status: dev
 
 # #15 — Ver o progresso do dia
 
-> Épico: #6 Concluir e ver o que falta · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #6 Concluir e ver o que falta · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -94,10 +94,10 @@ O progresso não tem carregando nem erro próprios: ele sai da lista. No carrega
 `Card`, `Separator`, `Input`, `Button`, `Checkbox`, `Tooltip` e `Sonner`, que a lista já usa. Novo: `src/components/hoje/progresso-do-dia.tsx` (`ProgressoDoDia`), um parágrafo com dois números. Não é componente de UI novo, é uma peça da tela de Hoje como `item-da-tarefa.tsx`; nenhum componente do shadcn serve para uma frase com números (o `Progress` do catálogo é uma barra, e a barra ficou de fora por decisão do plano e porque "gráficos" estão fora de escopo). Mudam `src/components/hoje/lista-de-hoje.tsx` (a conta de feitas, a linha e a prop `simulacao` do protótipo) e `src/app/(app)/page.tsx` (seletor `?estado=`).
 
 ### Mocks
-`src/lib/mocks/progresso-do-dia.ts` — o seletor `?estado=`, as 3 tarefas de exemplo (uma feita, de quem estuda com rotina própria) e o atraso da falha simulada. `ListaDeHoje` voltou a ter a prop `simulacao` (`"memoria"` anota, marca, corrige e remove só nesta aba; `"falha"` faz isso e, além disso, toda marcação falha). A conta do progresso não é mock: ela sai da lista que está na tela, e continua igual com dados reais. O /esteira:dev troca o resto por dados reais.
+`src/lib/mocks/progresso-do-dia.ts` — o seletor `?estado=`, as 3 tarefas de exemplo (uma feita, de quem estuda com rotina própria) e o atraso da falha simulada. `ListaDeHoje` voltou a ter a prop `simulacao` (`"memoria"` anota, marca, corrige e remove só nesta aba; `"falha"` faz isso e, além disso, toda marcação falha). A conta do progresso não é mock: ela sai da lista que está na tela, e continua igual com dados reais. O /fsf:dev troca o resto por dados reais.
 
 ### Autocrítica visual
-Capturas em `.esteira/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro, mais os roteiros "concluir mais uma", "anotar nova", "primeira tarefa no vazio" e "erro ao marcar"; desktop e celular), sem erro de console nem HTTP.
+Capturas em `.fsf/capturas/rodada-1` e `rodada-2` (`/`, padrão, vazio, carregando e erro, mais os roteiros "concluir mais uma", "anotar nova", "primeira tarefa no vazio" e "erro ao marcar"; desktop e celular), sem erro de console nem HTTP.
 - Zero na primária — em "0 de 1 feita" o zero aparecia em verde e destacava o que não andou → o número de feitas só usa a primária quando é maior que zero.
 - Mock — "Revisar o resumo de Bioquímica até o capítulo 7" quebrava a linha e deixava o "7" sozinho → o texto ficou "Revisar o resumo de Bioquímica".
 - Nenhum clichê G1–G17. Sem KPI em cartão (G7): o progresso é uma frase dentro da lista, não um cartão de métrica no topo. Uma ação principal (Anotar, o único `Button` padrão). A primária aparece no número de feitas, que é o uso que o DS reserva para ela ("ação principal, check de tarefa feita, progresso"). Concluir tudo não comemora (princípio "Feito é visível, não barulhento").

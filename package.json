@@ -4,15 +4,15 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/esteira/migrate.mjs && next build",
+    "build": "node scripts/fsf/migrate.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "trace": "node scripts/esteira/traceability.mjs",
-    "migracoes": "node scripts/esteira/migracoes.mjs"
+    "trace": "node scripts/fsf/traceability.mjs",
+    "migracoes": "node scripts/fsf/migracoes.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

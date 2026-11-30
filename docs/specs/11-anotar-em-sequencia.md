@@ -7,7 +7,7 @@ status: dev
 
 # #11 — Anotar várias tarefas em sequência
 
-> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #5 Anotar e ajustar tarefas do dia · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -107,10 +107,10 @@ O erro desta story é o de **anotar**, não o de abrir a lista: a tarefa entra n
 `Card`, `Input`, `Label` (oculto visualmente), `Button`, `Separator`, `Skeleton`. O contador é um `<p>` com `text-xs tabular-nums` em `muted-foreground` (`destructive` acima de 200), ligado ao campo por `aria-describedby`. Novos: nenhum. Mudam `src/components/hoje/lista-de-hoje.tsx` (foco, limite, contador, falha durante a sequência, prop `simulacao` do protótipo) e `src/app/(app)/page.tsx` (seletor `?estado=`).
 
 ### Mocks
-`src/lib/mocks/anotar-em-sequencia.ts` — o seletor `?estado=`, as 2 tarefas de `?estado=erro`, a mensagem de falha simulada, o tempo da simulação e o **limite de 200 caracteres usado no cliente**. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota só na aba; `"falha"` simula o servidor recusando). Sem `?estado=`, nada é simulado: a lista e a action são as da #8. O /esteira:dev troca por dados reais.
+`src/lib/mocks/anotar-em-sequencia.ts` — o seletor `?estado=`, as 2 tarefas de `?estado=erro`, a mensagem de falha simulada, o tempo da simulação e o **limite de 200 caracteres usado no cliente**. `ListaDeHoje` ganhou a prop `simulacao` (`"memoria"` anota só na aba; `"falha"` simula o servidor recusando). Sem `?estado=`, nada é simulado: a lista e a action são as da #8. O /fsf:dev troca por dados reais.
 
 ### Autocrítica visual
-Capturas em `.esteira/capturas/rodada-1` (`/`, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O contador, o aviso de limite e as falhas só aparecem depois de digitar, então foram conferidos no navegador, no desktop e no celular (375 px), com o build de produção.
+Capturas em `.fsf/capturas/rodada-1` (`/`, vazio, carregando e erro; desktop e celular), sem erro de console nem HTTP. O contador, o aviso de limite e as falhas só aparecem depois de digitar, então foram conferidos no navegador, no desktop e no celular (375 px), com o build de produção.
 - Nenhum clichê G1–G17 encontrado. Uma ação principal (Anotar), uma cor de destaque, nenhum card novo, nenhum ícone, nenhuma exclamação.
 - Calma: o contador só aparece a partir de 170 caracteres e fica em `muted-foreground`. Ele só fica vermelho quando o texto já não cabe, então o uso normal do campo não ganha nenhum elemento.
 - Celular: o aviso de falha e o contador dividem a linha abaixo do campo sem cortar. Uma tarefa de 200 caracteres sem espaço quebra a linha em vez de vazar (`wrap-break-word` no texto do item).

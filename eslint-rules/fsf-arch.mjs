@@ -1,5 +1,5 @@
-// Regra de lint da esteira: a arquitetura é imposta, não sugerida.
-// Cada camada só importa o que pode. As camadas são as da spec técnica da esteira:
+// Regra de lint da fábrica: a arquitetura é imposta, não sugerida.
+// Cada camada só importa o que pode. As camadas são as da spec técnica da fábrica:
 //
 //   src/lib/domain/**  regras de negócio: recebem o `db` por parâmetro, sem framework, sem tela.
 //   src/db/**          acesso ao banco (getDb, schema, PGlite/Neon): só ele conhece os drivers.
@@ -14,19 +14,19 @@
 //   4. drivers do banco (Neon, PGlite) e @/db/local fora de src/db; @/db/testing só em teste;
 //   5. telas importando @/db, ou de src/app algo que não seja um actions.ts.
 //
-// E, em e2e/ (regra esteira-arch/aceite), o teste de aceite que compara o texto inteiro:
+// E, em e2e/ (regra fsf-arch/aceite), o teste de aceite que compara o texto inteiro:
 //   page.locator("body") e expect(await x.innerText() | textContent() | allInnerTexts() | allTextContents()).
 //   Um teste assim quebra com qualquer texto novo na tela, mesmo sem contradizer o AC, e não espera o
 //   estado (sem retry). O teste confere o que o AC diz, no elemento: toHaveText, toContainText,
 //   not.toContainText, toBeVisible.
 //
 // Resolve sozinha o alias @/ e os caminhos relativos (sem dependência nova).
-// Instalado por /esteira:setup (e pelo ensure.mjs nos produtos antigos) em eslint-rules/esteira-arch.mjs
+// Instalado por /fsf:setup (e pelo ensure.mjs nos produtos antigos) em eslint-rules/fsf-arch.mjs
 // e registrado em eslint.config.mjs.
 
 import { posix } from "node:path";
 
-// Infra instalada pela própria esteira, que precisa do banco cru (zera as tabelas no E2E).
+// Infra instalada pela própria fábrica, que precisa do banco cru (zera as tabelas no E2E).
 const INFRA = new Set(["src/app/api/e2e/reset/route.ts"]);
 
 const FRAMEWORK = /^(?:next|react|react-dom)(?:\/|$)/;
@@ -170,15 +170,15 @@ const aceite = {
   },
 };
 
-const plugin = { meta: { name: "esteira-arch" }, rules: { camadas: rule, aceite } };
+const plugin = { meta: { name: "fsf-arch" }, rules: { camadas: rule, aceite } };
 
 // Bloco de configuração pronto para o eslint.config.mjs.
 // noInlineConfig: um comentário eslint-disable não desliga nenhuma regra em src/ (vira só um aviso).
 // Os primitivos do shadcn (src/components/ui) ficam de fora dessa trava, como na regra do DS.
-const esteiraArchConfig = {
+const fsfArchConfig = {
   files: ["src/**/*.{ts,tsx}"],
-  plugins: { "esteira-arch": plugin },
-  rules: { "esteira-arch/camadas": "error" },
+  plugins: { "fsf-arch": plugin },
+  rules: { "fsf-arch/camadas": "error" },
 };
 export const semEslintDisable = {
   files: ["src/**/*.{ts,tsx}"],
@@ -189,10 +189,10 @@ export const semEslintDisable = {
 // Testes de aceite (Playwright): a regra é nova e não trava comentário eslint-disable (o e2e é do produto).
 export const aceiteConfig = {
   files: ["e2e/**/*.ts"],
-  plugins: { "esteira-arch": plugin },
-  rules: { "esteira-arch/aceite": "error" },
+  plugins: { "fsf-arch": plugin },
+  rules: { "fsf-arch/aceite": "error" },
 };
 
 // Nomeado antes do export default: array literal anônimo gera aviso (import/no-anonymous-default-export) no lint do produto.
-const esteiraArch = [esteiraArchConfig, semEslintDisable, aceiteConfig];
-export default esteiraArch;
+const fsfArch = [fsfArchConfig, semEslintDisable, aceiteConfig];
+export default fsfArch;

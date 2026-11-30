@@ -1,12 +1,12 @@
 # Arquitetura
 
-Os padrões em vigor no código deste produto. A spec técnica (`/esteira:spec`) lê este arquivo antes de desenhar e o atualiza no mesmo PR quando uma decisão cria ou muda um padrão. O dev implementa seguindo o que está aqui, e o review aponta o que foge dele.
+Os padrões em vigor no código deste produto. A spec técnica (`/fsf:spec`) lê este arquivo antes de desenhar e o atualiza no mesmo PR quando uma decisão cria ou muda um padrão. O dev implementa seguindo o que está aqui, e o review aponta o que foge dele.
 
 Uma story que faz a mesma coisa de um jeito diferente cria dois padrões. Se o jeito novo for melhor, a spec troca a linha aqui e diz o que muda no código antigo.
 
-> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas. Desde o dev da #11, as três checagens de máquina citadas abaixo estão instaladas e rodam no CI (`.github/workflows/ci.yml`): a regra de lint `esteira-arch/camadas` (`eslint-rules/esteira-arch.mjs`), a rastreabilidade de regras (`scripts/esteira/traceability.mjs`) e a checagem de migrações aditivas (`scripts/esteira/migracoes.mjs`).
+> Criado pela spec da #11 (2026-11-29), a partir do código da #8 à #10 e das "Notas de implementação" das specs delas. Desde o dev da #11, as três checagens de máquina citadas abaixo estão instaladas e rodam no CI (`.github/workflows/ci.yml`): a regra de lint `fsf-arch/camadas` (`eslint-rules/fsf-arch.mjs`), a rastreabilidade de regras (`scripts/fsf/traceability.mjs`) e a checagem de migrações aditivas (`scripts/fsf/migracoes.mjs`).
 
-## Camadas (impostas pelo lint: `esteira-arch/camadas`)
+## Camadas (impostas pelo lint: `fsf-arch/camadas`)
 
 | Camada | Pasta | Pode importar | Não pode |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Uma story que faz a mesma coisa de um jeito diferente cria dois padrões. Se o j
 ## Regras da esteira
 
 - **Sem transações**: o Neon via HTTP não tem `db.transaction()`. Operação atômica é um único comando SQL (CTE).
-- **Migrações só aditivas**: coluna nova em tabela existente é nullable ou tem `DEFAULT`. O CI barra (`scripts/esteira/migracoes.mjs`).
+- **Migrações só aditivas**: coluna nova em tabela existente é nullable ou tem `DEFAULT`. O CI barra (`scripts/fsf/migracoes.mjs`).
 - **Toda regra de negócio da spec tem teste de unidade**: a função listada em "Regras de negócio" existe no arquivo citado e tem um `describe("<funcao>")` no `.test.ts` ao lado. O CI barra (`npm run trace`).
 - **Dinheiro** em centavos (inteiro). **Datas** em UTC no banco, exibidas em `America/Sao_Paulo`.
 - **Mensagens** de erro e validação em PT-BR, no tom do DS.

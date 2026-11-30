@@ -7,7 +7,7 @@ status: dev
 
 # #10 — Consultar como meus dados são tratados
 
-> Épico: #4 Lista de hoje, sem conta · Gerado por `/esteira:backlog`. Cada etapa seguinte preenche a sua seção.
+> Épico: #4 Lista de hoje, sem conta · Gerado por `/fsf:backlog`. Cada etapa seguinte preenche a sua seção.
 
 ## Produto
 
@@ -75,7 +75,7 @@ Cenário: Página explica o que é e o que não é coletado
 `Alert` (`variant="destructive"` no estado de erro), `buttonVariants` em `Link` ("Voltar para hoje" no padrão e "Tentar de novo" em `secondary`), `Separator`, `Skeleton`. Novos: nenhum componente de UI. Um componente de tela em `src/components/privacidade/conteudo-da-privacidade.tsx`, com o texto da página e os estados carregando e erro. Seções são título e espaçamento, sem `Card` (a página é leitura, não tem unidade para embrulhar).
 
 ### Mocks
-`src/lib/mocks/privacidade.ts` — só o seletor `?estado=` (`padrao`, `carregando`, `erro`). O texto da página é conteúdo final, não mock. O /esteira:dev decide se mantém ou remove o seletor.
+`src/lib/mocks/privacidade.ts` — só o seletor `?estado=` (`padrao`, `carregando`, `erro`). O texto da página é conteúdo final, não mock. O /fsf:dev decide se mantém ou remove o seletor.
 
 **Para a spec técnica:**
 - O texto de "O que fica guardado" descreve o que o app faz hoje (#8): o texto das tarefas fica no servidor, ligado ao cookie anônimo `pauta_aparelho`, criado no primeiro anotar. O aviso da #9 ("Ela fica guardada só neste aparelho e neste navegador") diz outra coisa, e as duas frases precisam concordar.

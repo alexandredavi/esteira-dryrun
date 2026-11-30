@@ -1,6 +1,6 @@
 # Discovery — Pauta
 
-> Gerado por `/esteira:discovery` em 2026-11-26. Aprovado quando o PR deste arquivo é mergeado.
+> Gerado por `/fsf:discovery` em 2026-11-26. Aprovado quando o PR deste arquivo é mergeado.
 
 ## 1. Ideia original
 
