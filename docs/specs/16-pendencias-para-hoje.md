@@ -2,7 +2,7 @@
 issue: 16
 epic: 7
 slug: pendencias-para-hoje
-status: spec
+status: dev
 ---
 
 # #16 — Receber as pendências de ontem na lista de hoje

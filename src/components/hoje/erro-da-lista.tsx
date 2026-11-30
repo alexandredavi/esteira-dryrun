@@ -3,7 +3,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
-/** A lista não abriu (o error.tsx da rota usa este aviso; a prévia `?estado=erro` da #16 também). */
+/** A lista não abriu (a passagem das pendências ou a leitura falhou): o aviso do error.tsx da rota. */
 export function ErroDaLista({ aoTentarDeNovo }: { aoTentarDeNovo: () => void }) {
   return (
     <Alert variant="destructive">
